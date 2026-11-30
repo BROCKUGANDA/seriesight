@@ -45,7 +45,17 @@ next-env.d.ts
 .DS_Store
 *.pem
 .vercel
-.idea/
+
+# JetBrains: commit the shareable project setup, keep user-specific IDE state local
+.idea/*
+!.idea/inspectionProfiles/
+!.idea/inspectionProfiles/Project_Default.xml
+!.idea/misc.xml
+!.idea/modules.xml
+!.idea/runConfigurations/
+!.idea/runConfigurations/*.xml
+!.idea/SERIESIGHT.iml
+!.idea/vcs.xml
 
 # databases recreated by tooling (tracked fixture DBs are the exception — see .gitattributes)
 

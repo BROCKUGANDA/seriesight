@@ -8,6 +8,7 @@
  */
 import type { Champion } from "@/domain/types";
 import { CHAMPIONS } from "@/fixtures/champions";
+import { staticDataCache } from "@/lib/cache";
 
 export const DATA_DRAGON_BASE = "https://ddragon.leagueoflegends.com";
 export const STATIC_DATA_TIMEOUT_MS = 6_000;
@@ -23,7 +24,7 @@ export interface StaticDataSnapshot {
 
 const FALLBACK_VERSION = "bundled-2026-11";
 
-const cache: { snapshot: StaticDataSnapshot | null } = { snapshot: null };
+const CACHE_KEY = "datadragon:snapshot";
 
 async function fetchJson<T>(url: string, timeoutMs: number): Promise<T> {
   const controller = new AbortController();
@@ -43,8 +44,9 @@ async function fetchJson<T>(url: string, timeoutMs: number): Promise<T> {
  * - patch mismatch is reported, not silently accepted.
  */
 export async function resolveStaticData(matchPatch?: string, forceRefresh = false): Promise<StaticDataSnapshot> {
-  if (!forceRefresh && cache.snapshot) {
-    return withMatchWarning(cache.snapshot, matchPatch);
+  if (!forceRefresh) {
+    const cached = staticDataCache.get(CACHE_KEY) as StaticDataSnapshot | undefined;
+    if (cached) return withMatchWarning(cached, matchPatch);
   }
   const warnings: string[] = [];
   let version = FALLBACK_VERSION;
@@ -62,7 +64,7 @@ export async function resolveStaticData(matchPatch?: string, forceRefresh = fals
       `Data Dragon unreachable (${err instanceof Error ? err.message : "unknown"}); using bundled champion metadata. Champion identity remains accurate; no artwork is redistributed.`,
     );
   }
-  cache.snapshot = {
+  const snapshot: StaticDataSnapshot = {
     version,
     source,
     champions: CHAMPIONS.map((c) =>
@@ -71,7 +73,8 @@ export async function resolveStaticData(matchPatch?: string, forceRefresh = fals
     fetchedAt: new Date().toISOString(),
     warnings,
   };
-  return withMatchWarning(cache.snapshot, matchPatch);
+  staticDataCache.set(CACHE_KEY, snapshot);
+  return withMatchWarning(snapshot, matchPatch);
 }
 
 function withMatchWarning(snapshot: StaticDataSnapshot, matchPatch?: string): StaticDataSnapshot {

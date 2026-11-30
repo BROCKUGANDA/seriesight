@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Seriesight demo video — scene capture via agent-browser (headless Chromium).
-# Captures each workspace at 1280x720 after UI settles. Output: /tmp/video/scenes/
+# Captures each workspace at 1280x720 after UI settles.
+# Output: ${SERIESIGHT_VIDEO_WORK:-/tmp/video}/scenes
 set -u
-S=/tmp/video/scenes
+S="${SERIESIGHT_VIDEO_WORK:-/tmp/video}/scenes"
 mkdir -p "$S"
 AB="agent-browser"
 shot () { $AB screenshot "$S/$1.png" >/dev/null 2>&1 && echo "  ✓ $1"; }
@@ -29,7 +30,7 @@ $AB eval "location.hash='#/signin'; 'ok'" >/dev/null; settle 2
 shot 02-signin
 
 # 3. Judge one-click → dashboard
-$AB eval "(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('Enter Judge Demo')); b&&b.click(); return 'in'})()" >/dev/null
+$AB eval "(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('Enter fixture demo')); b&&b.click(); return 'in'})()" >/dev/null
 settle 5.5   # let the welcome toast expire
 shot 03-dashboard
 

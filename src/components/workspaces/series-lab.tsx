@@ -1,5 +1,7 @@
 "use client";
 
+import { SeriesCore } from "@/components/fx/series-core";
+
 /**
  * Series Lab (PRD D6) — the signature feature. Five-game interactive series board
  * with progressive Fearless availability, counterfactual cloning and the series
@@ -136,6 +138,7 @@ export function SeriesLab() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="pointer-events-none motion-reduce:hidden" aria-hidden="true"><SeriesCore size={72} /></div>
         <div>
           <h1 className="text-xl font-semibold text-[var(--text-primary)]">Series Lab</h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--text-secondary)]">
