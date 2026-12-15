@@ -24,13 +24,28 @@ Seriesight was implemented end-to-end by the Z.ai coding agent working directly 
 
 Every phase ended with executed checks rather than assumptions: `tsc --noEmit`, ESLint, the Vitest suite, live `curl` probes against the API envelope, and finally an Agent Browser walkthrough that played a full 20-action BO5 draft through the real DOM (including undo/redo, role assignment, finalization, and Game 2 Fearless verification — exactly 10 restricted champions with provenance tooltips). The browser run surfaced the nested-button and drawer-mounting defects that static checks could not see.
 
-### What JetBrains tooling contributes to this repo (handoff note)
+### JetBrains tooling in this repository
 
-The repository is prepared for the JetBrains workflow described in the PRD:
+The repository was opened and configured in a JetBrains IDE (WebStorm / IntelliJ family) for navigation, review and verification. The shareable part of that setup is **committed**, so a judge or teammate can reproduce it in under a minute. User-specific IDE state (`.idea/workspace.xml`, local history, shelved changes) stays ignored on purpose.
 
-- **WebStorm**: `.idea`-ready standard Next.js/TypeScript project; strict tsconfig; ESLint integration; the domain (`src/domain`), services (`src/services`) and UI (`src/components`) layering maps directly to WebStorm file-scoping features.
-- **Junie**: `.junie/guidelines.md` (below) gives the agent the exact bounded-task protocol and module map used during this build, so future Junie tasks (e.g. "add a Soft-Fearless scope test matrix", "extend macro calculators with mid-game gold when the provider ships interval aggregates") inherit the same constraints.
-- **DataGrip**: the SQLite database (`db/seriesight.db`, Prisma-managed) can be attached directly for schema inspection of `DraftSessionRecord` / `DraftActionRecord` / `IngestionJobRecord` / `DataSourceConnectionRecord` and the `stateVersion` concurrency columns.
+| JetBrains asset | Path | What it contributes |
+|---|---|---|
+| Junie agent rules | `.junie/guidelines.md` | The bounded-task protocol and module map used during the build, so follow-up Junie tasks inherit the same constraints. |
+| Run configurations | `.idea/runConfigurations/*.xml` | One-click **Dev**, **Test**, **Typecheck**, **Lint**, **Verify** and **Build** from the IDE Run widget — the same scripts CI uses. |
+| ESLint inspection profile | `.idea/inspectionProfiles/Project_Default.xml` | In-editor ESLint warnings from the same config as `bun run lint`. |
+| Module / Node / VCS setup | `.idea/SERIESIGHT.iml`, `.idea/misc.xml`, `.idea/modules.xml`, `.idea/vcs.xml` | WebStorm resolves the `@/*` TypeScript paths, detects `bun` as the package manager, and maps the Git root for local history. |
+
+Locally observed IDE activity during the build (not committed, because it is machine-specific): WebStorm created separate client- and server-side Next.js debug configurations, resolved the TypeScript service, detected ESLint, and pinned `bun` as the package manager. The implementation agent was Z.ai GLM; JetBrains tooling provided the IDE loop that reviewed and verified its output — the report above does not credit it with code it did not write.
+
+**DataGrip** attaches directly to the Prisma-managed SQLite database (`prisma/db/seriesight.db`) for schema inspection of `DraftSessionRecord`, `DraftActionRecord`, `IngestionJobRecord`, `DataSourceConnectionRecord` and the `stateVersion` concurrency columns used by stale-write rejection.
+
+**Judge checklist inside WebStorm**
+
+1. Open the repository; run `bun install --frozen-lockfile` once.
+2. Pick **Dev - Next.js** in the Run widget and open `http://localhost:3000/#/signin`.
+3. Run **Test - Vitest**, **Typecheck - tsc**, **Lint - ESLint**, then **Verify - all gates** from the same widget.
+4. Read `.junie/guidelines.md` to see the constraints every change is held to.
+5. Attach the SQLite file in DataGrip and inspect `stateVersion` while playing a draft.
 
 ### `.junie/guidelines.md` (committed to the repository)
 

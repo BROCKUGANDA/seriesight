@@ -76,7 +76,7 @@ src/
   services/             # draft, scouting, macro, datasources, evidence
   store/ hooks/         # zustand workspace store, hash router (useSyncExternalStore)
 prisma/schema.prisma    # sessions, actions, jobs, connections
-tests/unit/             # 82 Vitest tests
+tests/unit/             # 208 Vitest tests across 23 files
 docs/                   # this documentation set
 ```
 
@@ -90,6 +90,8 @@ docs/                   # this documentation set
 | `DataSourceConnectionRecord` | provider status surfaces for the Data Sources page |
 | `AuthUserRecord` / `AuthSessionRecord` / `AuthThrottleRecord` | invite-based identity, hashed sessions, sign-in throttling |
 | `RequestRateLimitRecord` | shared fixed-window API throttling |
+| `OrganizationRecord` / `OrganizationMemberRecord` | tenant ownership, memberships and role assignments |
+| `OrganizationInvitationRecord` / `WorkspaceRecord` | time-limited invitations and switchable personal/team workspaces |
 
 Analytics are computed from the fixture dataset module (not stored rows) — the database owns mutable workflow state only. This keeps statistics reproducible and the demo honest: no licensed data retention is required.
 

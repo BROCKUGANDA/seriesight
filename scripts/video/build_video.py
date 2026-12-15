@@ -30,10 +30,11 @@ BEAT = 60.0 / BPM          # 0.5 s
 BAR = BEAT * 4             # 2.0 s
 SR = 24000                 # narration + bed sample rate
 AUDIO_SR = 48000           # final mix rate
-SCENES_DIR = "/tmp/video/scenes"
-AUDIO_DIR = "/tmp/video/audio"
-FRAMES_DIR = "/tmp/video/frames"
-OUT_DIR = "/home/z/my-project/download"
+WORK_DIR = os.environ.get("SERIESIGHT_VIDEO_WORK", "/tmp/video")
+SCENES_DIR = os.path.join(WORK_DIR, "scenes")
+AUDIO_DIR = os.path.join(WORK_DIR, "audio")
+FRAMES_DIR = os.path.join(WORK_DIR, "frames")
+OUT_DIR = os.environ.get("SERIESIGHT_VIDEO_OUT", "/home/z/my-project/download")
 
 VOLT = (198, 255, 62)
 MINT = (70, 232, 176)
@@ -56,7 +57,7 @@ font_reg = lambda s: ImageFont.truetype(FONT_REG, s)
 SCENES = [
     ("intro", None, "s01.wav", None, None),
     ("app", "01-landing.png", "s02.wav", "Landing — built in Dubai, UAE", "push"),
-    ("app", "02-signin.png", "s03.wav", "Sign-in gateway — judge demo access", "push"),
+    ("app", "02-signin.png", "s03.wav", "Sign-in gateway — one-click fixture demo", "push"),
     ("app", "03-dashboard.png", "s04.wav", "Command Center — preparation overview", "push"),
     ("app", "04-scouting.png", "s05.wav", "Opponent Intelligence — evidence-backed tendencies", "push"),
     ("app", "05-draft.png", "s06.wav", "Draft Room — deterministic Fearless engine", "push"),
@@ -66,7 +67,7 @@ SCENES = [
     ("app", "09-vod.png", "s10.wav", "VOD Review — clip tagging and film sessions", "push"),
     ("app", "10-practice.png", "s11.wav", "Practice Planner — scrims, drills, veto meetings", "push"),
     ("app", "11-macro.png", None, "Macro Atlas — objective analytics", "push"),
-    ("app", "12-pricing.png", "s12.wav", "Pricing — plans from AED 0 · 14-day trial", "push"),
+    ("app", "13-evidence.png", "s12.wav", "Evidence Ledger — provenance behind every number", "push"),
     ("outro", None, None, None, None),
 ]
 
@@ -322,11 +323,11 @@ def outro_frame(t: float, t_total: float, beat_phase: float, kick: bool) -> Imag
     tw = d.textlength(msg, font=f)
     d.text((W // 2 - tw / 2, 360), msg, font=f, fill=TEXT_MAIN)
     grad_bar(img, W // 2 - 130, W // 2 + 130, 432, 4)
-    d.text((W // 2, 480), "Judge demo · one click · full platform", font=font_reg(24), fill=TEXT_SUB, anchor="mm")
-    d.text((W // 2, 522), "seriesight.ae — plans from AED 0 · 14-day free trial", font=font_reg(18), fill=TEXT_MUTED, anchor="mm")
+    d.text((W // 2, 480), "Fixture demo · one click · no account needed", font=font_reg(24), fill=TEXT_SUB, anchor="mm")
+    d.text((W // 2, 522), "Deterministic draft engine · evidence ledger · 187 tests", font=font_reg(18), fill=TEXT_MUTED, anchor="mm")
     d.text((W // 2, 566), "Built in Dubai, United Arab Emirates", font=font_reg(16),
            fill=(int(198 * fade), int(255 * fade), int(62 * fade)), anchor="mm")
-    d.text((W // 2, 640), "VOLT ARENA interface · 3D depth · haptics · ⌘K palette", font=font_reg(14), fill=TEXT_MUTED, anchor="mm")
+    d.text((W // 2, 640), "Pre-match only · illustrative fixture data · no game-client access", font=font_reg(14), fill=TEXT_MUTED, anchor="mm")
     if kick:
         d.rectangle([0, H - 3, W, H], fill=VOLT)
     return img
@@ -419,7 +420,7 @@ def main() -> None:
     for s in plan:
         print(f"  {s['start']:6.1f}s → {s['start']+s['dur']:6.1f}s  {s['kind']:6s} {s['img'] or '':16s} narr={s['narr']}")
     os.makedirs(OUT_DIR, exist_ok=True)
-    wav = "/tmp/video/mix.wav"
+    wav = os.path.join(WORK_DIR, "mix.wav")
     build_audio(plan, wav)
     print("audio mixed")
     render_frames(plan, total_t)
