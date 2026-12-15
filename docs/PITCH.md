@@ -14,7 +14,7 @@ Seriesight is a pre-match coaching workspace that closes that loop. It reads tou
 
 The difference is evidence. Every number carries an id you can click and trace to its denominator, confidence interval and limitations. Nothing is a black box, and no score pretends to be a win probability.
 
-It is a working demo with a deterministic engine, 159 tests and a one-click fixture session — no registration, no data key. Open the series, focus the plan, and walk into ban phase already decided.
+It is a working demo with a deterministic engine, 208 tests and a one-click fixture session — no registration, no data key. Open the series, focus the plan, and walk into ban phase already decided.
 
 ## Two-minute pitch
 
@@ -26,7 +26,7 @@ It is a working demo with a deterministic engine, 159 tests and a one-click fixt
 
 **Why it is different.** Most tools show you a rate. Seriesight shows you the receipt. Every insight resolves to an `EV-` id with provenance, numerator and denominator, interval and limitations. Unknown dimensions are excluded rather than invented; missing coverage appears honestly as unavailable. Recommendations are transparent heuristics with component breakdowns, never a fabricated win probability.
 
-**Proof it works.** A judge can open the demo, enter a fixture sandbox with one click, run a BO5 draft, finalize a game and inspect the Fearless ledger without an account or a GRID key. A smoke script creates its own sandbox, checks legal actions, persistence and stale-write rejection, then revokes its session. The repository ships 159 automated tests and a CI gate that also smoke-tests the production build.
+**Proof it works.** A judge can open the demo, enter a fixture sandbox with one click, run a BO5 draft, finalize a game and inspect the Fearless ledger without an account or a GRID key. A smoke script creates its own sandbox, checks legal actions, persistence and stale-write rejection, then revokes its session. The repository ships 208 automated tests and a CI gate that also smoke-tests the production build.
 
 **The close.** Seriesight is not trying to predict the match. It is trying to make the fifteen minutes before the match count — by turning what we know into a plan we can defend, and by showing our work every step of the way. The series, in focus.
 

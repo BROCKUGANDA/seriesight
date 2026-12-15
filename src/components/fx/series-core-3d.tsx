@@ -37,9 +37,9 @@ export function SeriesCore3D({ size = 200, animate = true }: { size?: number; an
 
   if (!prefersReducedMotion && animate && !canvas.getContext('webgl2')) {
     // Fallback to SVG if WebGL2 not available but animate is requested
-    const svg = document.createElement('svg');
-    svg.width = size;
-    svg.height = size;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
     svg.style.width = '100%';
     svg.style.height = '100%';
     container.appendChild(svg);
@@ -84,7 +84,7 @@ export function SeriesCore3D({ size = 200, animate = true }: { size?: number; an
     metalness: 0.2,
   });
 
-  const rings = [];
+  const rings: THREE.Mesh[] = [];
   for (let i = 0; i < 5; i++) {
     const ring = new THREE.Mesh(ringsGeometry, ringsMaterial);
     ring.rotation.x = Math.PI / 2;
@@ -172,7 +172,7 @@ export function SeriesCore3D({ size = 200, animate = true }: { size?: number; an
   let animateFlag = animate && !prefersReducedMotion;
   let time = 0;
 
-  function animate() {
+  function tick() {
     time += 0.016;
 
     // Rotate rings
@@ -186,12 +186,13 @@ export function SeriesCore3D({ size = 200, animate = true }: { size?: number; an
     // Update particles
     if (particles.material instanceof THREE.ShaderMaterial) {
       // Update particle positions for subtle animation
-      const positionsAttr = particles.geometry.attributes.position;
+      const positionsAttr = particles.geometry.attributes.position as THREE.BufferAttribute;
+      const positions = positionsAttr.array as Float32Array;
       for (let i = 0; i < particleCount; i++) {
         const i3 = i * 3;
-        positionsAttr.array[i3] += 0.01;
-        positionsAttr.array[i3 + 1] += 0.005;
-        positionsAttr.array[i3 + 2] += 0.002;
+        positions[i3] += 0.01;
+        positions[i3 + 1] += 0.005;
+        positions[i3 + 2] += 0.002;
       }
       positionsAttr.needsUpdate = true;
     }
@@ -199,13 +200,13 @@ export function SeriesCore3D({ size = 200, animate = true }: { size?: number; an
     renderer.render(scene, camera);
 
     if (animateFlag) {
-      requestAnimationFrame(animate);
+      requestAnimationFrame(tick);
     }
   }
 
   // Start animation if not reduced motion
   if (animateFlag) {
-    animate();
+    tick();
   }
 
   // Handle window resize
@@ -221,20 +222,20 @@ export function SeriesCore3D({ size = 200, animate = true }: { size?: number; an
   });
 
   // Mouse dragging for orbit control
-  let is dragging = false;
+  let isDragging = false;
   let startX = 0;
   let startY = 0;
 
   canvas.addEventListener('mousedown', (e) => {
     if (!prefersReducedMotion) {
-      is dragging = true;
+      isDragging = true;
       startX = e.clientX;
       startY = e.clientY;
     }
   });
 
   canvas.addEventListener('mousemove', (e) => {
-    if (!is dragging || prefersReducedMotion) return;
+    if (!isDragging || prefersReducedMotion) return;
     const deltaX = e.clientX - startX;
     const deltaY = e.clientY - startY;
     camera.rotation.y -= deltaX * 0.01;
@@ -244,11 +245,11 @@ export function SeriesCore3D({ size = 200, animate = true }: { size?: number; an
   });
 
   canvas.addEventListener('mouseup', () => {
-    is dragging = false;
+    isDragging = false;
   });
 
   canvas.addEventListener('mouseleave', () => {
-    is dragging = false;
+    isDragging = false;
   });
 
   container.appendChild(canvas);

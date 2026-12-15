@@ -65,10 +65,9 @@ nav practice; settle 1.5; shot 10-practice
 # 11. Macro Atlas (bonus analytics scene)
 nav macro; settle 1.8; shot 11-macro
 
-# 12. Pricing
-nav pricing; settle 1.8
-$AB eval "window.scrollTo(0,0)" >/dev/null; sleep 0.8
-shot 12-pricing
+# 12. Evidence Ledger (closing beat)
+nav evidence; settle 1.8
+shot 13-evidence
 
 ls -la "$S"
 echo CAPTURE_DONE

@@ -79,7 +79,8 @@ Production deployments use `prisma/schema.production.prisma` against PostgreSQL 
 
 ```bash
 bun run docker:db                               # postgres:16 on localhost:55432
-$env:PROD_DATABASE_URL="postgresql://seriesight:seriesight@localhost:55432/seriesight"
+export PROD_DATABASE_URL="postgresql://seriesight:seriesight@localhost:55432/seriesight"   # bash/zsh
+# PowerShell: $env:PROD_DATABASE_URL="postgresql://seriesight:seriesight@localhost:55432/seriesight"
 bun run db:migrate:init:pg                      # first time only: create versioned migrations
 bun run db:migrate:pg                           # every deploy: prisma migrate deploy
 ```
@@ -147,6 +148,8 @@ Experimental payment endpoints are omitted from this user-facing API list. They 
 
 ## Documentation
 
+- [`docs/JUDGING.md`](docs/JUDGING.md) — criteria-to-evidence map for judges
+- [`docs/PITCH.md`](docs/PITCH.md) — one-liner, 60-second and two-minute pitch
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — layers, data flow, folder map
 - [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md) — envelopes, endpoints, error codes
 - [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md) — metric definitions, denominators, provenance rules

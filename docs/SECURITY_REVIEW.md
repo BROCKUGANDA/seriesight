@@ -16,7 +16,7 @@ Reviewed release: `staging` (post-`b50c384` migration packaging fix)
 
 | Check | Result |
 |---|---|
-| `bun run verify` | 180/180 tests; typecheck, lint and production Prisma schema validation pass |
+| `bun run verify` | 208/208 tests; typecheck, lint and production Prisma schema validation pass |
 | `bun audit` | 0 vulnerabilities across 696 resolved packages |
 | Docker production build | Passes on Node 24 Alpine |
 | Trivy image scan (`CRITICAL,HIGH`) | 0 findings after OS upgrades and npm/corepack removal |

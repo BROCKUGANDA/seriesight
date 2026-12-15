@@ -4,7 +4,7 @@ This page maps each judging criterion to something you can actually open, run or
 
 | Criterion | Status | Fastest proof |
 |---|---|---|
-| Technological Implementation | Strong | Deterministic domain engines, 159 Vitest cases, CI gates, committed JetBrains setup |
+| Technological Implementation | Strong | Deterministic domain engines, 208 Vitest cases, CI gates, committed JetBrains setup |
 | Design | Strong | One coherent shell with 13 workspaces, shared design system, responsive + reduced-motion support |
 | Potential Impact | Addressed, with stated limits | A specific pre-match coaching workflow, runnable end-to-end by a judge in minutes |
 | Quality of the Idea | Strong | Evidence ledger, side-aware Fearless availability, counterfactual pick-swap simulator |
@@ -31,7 +31,7 @@ This page maps each judging criterion to something you can actually open, run or
 - `src/lib/providers/grid/` — allowlisted, bounded-retry, circuit-broken provider adapter; the UI never talks to GRID directly.
 - Prisma persistence with SQLite for the demo and a versioned PostgreSQL migration path; `stateVersion` optimistic concurrency returns `DRAFT_STALE_VERSION` (409) on stale writes.
 - Uniform API envelope with Zod-validated mutations, HTTP hardening in `next.config.ts`, and CI that runs typecheck, lint, tests, build and a standalone smoke test: [API_CONTRACTS.md](API_CONTRACTS.md), [TEST_PLAN.md](TEST_PLAN.md), [SECURITY.md](SECURITY.md).
-- 159 Vitest cases across 18 files. Run them yourself with `bun run test`, or press **Test - Vitest** in WebStorm.
+- 208 Vitest cases across 23 files. Run them yourself with `bun run test`, or press **Test - Vitest** in WebStorm.
 
 **Honest boundary:** this is a fixture-driven demo. There is no live GRID key in the submission; the Data Sources page deliberately shows `GRID_CREDENTIAL_MISSING`.
 

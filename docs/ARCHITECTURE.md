@@ -76,7 +76,7 @@ src/
   services/             # draft, scouting, macro, datasources, evidence
   store/ hooks/         # zustand workspace store, hash router (useSyncExternalStore)
 prisma/schema.prisma    # sessions, actions, jobs, connections
-tests/unit/             # 82 Vitest tests
+tests/unit/             # 208 Vitest tests across 23 files
 docs/                   # this documentation set
 ```
 

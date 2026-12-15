@@ -40,7 +40,9 @@ export function eventRate(
   let missingFields = 0;
   for (const e of events) {
     if (e.type === eventType) byGame.set(e.gameId, true);
-    if (e.at == null || e.gameId == null) missingFields += 1;
+    const invalidTimestamp =
+      e.at == null || (typeof e.at === "number" && !Number.isFinite(e.at));
+    if (invalidTimestamp || e.gameId == null) missingFields += 1;
   }
   const numerator = byGame.size;
   const rate = eligibleGames === 0 ? 0 : numerator / eligibleGames;

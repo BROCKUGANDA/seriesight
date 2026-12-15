@@ -38,6 +38,7 @@ import { LandingPage } from "@/components/marketing/landing";
 import { PricingPage } from "@/components/marketing/pricing";
 import { LegalPage } from "@/components/marketing/legal";
 import { SignInScreen } from "@/components/auth/signin";
+import { useAuthStore } from "@/store/auth";
 import { useHashRoute, isMarketingRoute, PUBLIC_ROUTES } from "@/hooks/use-hash-route";
 import { PageTransition } from "@/components/fx/motion";
 import { ApertureLoader, SignalSweep } from "@/components/loading/loaders";
@@ -47,8 +48,6 @@ function WorkspaceView({ route }: { route: string }) {
     case "scouting":
       return <OpponentIntelligence />;
     case "macro":
-    case "macro-2":
-      return <MacroAtlas2 />;
       return <MacroAtlas />;
     case "macro-2":
       return <MacroAtlas2 />;
@@ -92,8 +91,6 @@ function WorkspaceView({ route }: { route: string }) {
       return <VodLinks />;
     case "vod-studio":
       return <VodStudio />;
-    case "macro-2":
-      return <MacroAtlas2 />;
     case "settings":
     default:
       return <CommandCenter />;
@@ -115,7 +112,6 @@ function MarketingView({ route }: { route: string }) {
 
 export default function SeriesightApp() {
   const [route] = useHashRoute();
-import { SignInScreen } from '@/components/auth/signin';
   const user = useAuthStore((s) => s.user);
   const hydrated = useAuthStore((s) => s.hydrated);
   const [booted, setBooted] = useState(false);

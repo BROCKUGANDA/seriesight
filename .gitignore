@@ -31,10 +31,12 @@ dev.out.log
 /upload/
 /download/
 /z-ai-config/
+/.submission-check-*/
 
 # local-only docs and config
 local-*
 .claude
+.commandcode
 /skills/
 
 # typescript

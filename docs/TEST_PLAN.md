@@ -3,7 +3,7 @@
 ## Commands
 
 ```bash
-bun run test        # Vitest unit + integration + contract suite (180 tests)
+bun run test        # Vitest unit + integration + contract suite (208 tests across 23 files)
 bun run lint        # ESLint (0 problems)
 bun run typecheck   # TypeScript strict, whole repo (0 errors)
 bun audit           # dependency advisories (0 vulnerabilities)

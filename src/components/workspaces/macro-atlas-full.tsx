@@ -68,11 +68,11 @@ export function MacroAtlas2() {
               className={`rounded-md border px-3 py-1 text-xs font-medium transition ${
                 filterType === t
                   ? "border-[var(--accent-cyan)] text-[var(--accent-cyan)] bg-[var(--accent-cyan)]/10"
-                  : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-default)]"}
+                  : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-default)]"}`
               }>
                 {t === "all" ? "All" : t}
               </button>
-            }))
+            ))}
           </div>
           {filteredStats.length === 0 ? (
             <EmptyState title="No objective coverage" message="No events match the selected filter." />
@@ -100,8 +100,7 @@ export function MacroAtlas2() {
                         {s.missingFields > 0 && <span className="text-[var(--accent-amber)]">({s.missingFields} missing fields)</span>}
                       </td>
                     </tr>
-                  </tr>
-                ))
+                  ))}
               </tbody>
             </table>
           </div>
@@ -132,7 +131,7 @@ export function MacroAtlas2() {
                     <td className="px-3 py-2 text-right text-[var(--text-primary)]">{s.occurrences}</td>
                     <td className="px-3 py-2 text-[var(--text-tertiary)]">{s.gameIds.join(", ")}</td>
                   </tr>
-                ))
+                ))}
               </tbody>
             </table>
           </div>
@@ -148,7 +147,7 @@ export function MacroAtlas2() {
               <p className="text-xl font-semibold text-[var(--text-primary)]">{p.count}</p>
               <p className="text-xs text-[var(--text-secondary)]">dragon events</p>
             </div>
-          ))
+          ))}
         </div>
       </Panel>
     </div>

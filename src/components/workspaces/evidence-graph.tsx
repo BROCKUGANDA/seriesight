@@ -19,7 +19,7 @@ function buildDemo(): EvidenceGraph {
 }
 
 export function EvidenceGraphView() {
-  const graph = useMemo(buildDemo, []);
+  const graph = useMemo(() => buildDemo(), []);
   const [q, setQ] = useState("");
   const results = q ? search(graph, q) : [...graph.nodes.values()];
   return (
