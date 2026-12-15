@@ -1,0 +1,118 @@
+# Seriesight — Hetzner / Coolify deployment (shared Coolify + Traefik host).
+#
+# Target: the shared Coolify server `hetzner-hermes`. Unlike
+# deploy/vps/compose.yaml (OVH shared nginx + Cloudflare Origin CA + a Caddy
+# edge on loopback 8089/8453 behind an external front door), this target lets
+# Coolify/Traefik own host ports 80/443 and TLS, OR fronts the app with a
+# dedicated cloudflared tunnel. It deliberately has NO OVH Caddy/nginx/
+# Origin-CA edge service and NO Cloudflare wildcard cert dependency.
+#
+# Isolation: distinct project/container/volume names (seriesight-*), an
+# internal-only db (no host port), and the app on container port 4180 reached
+# over the Coolify/Traefik proxy network. Do not reuse or modify the other
+# stacks on this host (terrafield / plumbline / faultline / coolify).
+#
+# Required environment (Coolify service environment, or a private .env):
+#   POSTGRES_PASSWORD   strong unique secret
+#   APP_ORIGIN          exact external origin, e.g. https://seriesight.example.com
+# Optional: AUTH_INVITE_CODE, REQUIRE_EMAIL_VERIFICATION, RESEND_API_KEY,
+#   EMAIL_FROM_ADDRESS, EMAIL_REPLY_TO, ALERT_WEBHOOK_URL, ALERT_WEBHOOK_SECRET,
+#   GRID_API_KEY. Never commit values. See docs/HETZNER_COOLIFY_DEPLOY.md.
+
+name: seriesight
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: seriesight-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: seriesight
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: seriesight
+    volumes:
+      - seriesight_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seriesight -d seriesight"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # No host port published: reachable only on the internal compose network.
+
+  # One-shot schema migration against the production PostgreSQL schema.
+  # `profiles: ["migrate"]` keeps it out of the normal long-running `up`.
+  # On an EMPTY Hetzner volume, `prisma migrate deploy` applies both checked-in
+  # migrations in order; no `migrate resolve` baseline is needed (that baseline
+  # is only for volumes originally created via `db push`). Run once per deploy
+  # that changes prisma/migrations, before/with the app rollout.
+  migrate:
+    profiles: ["migrate"]
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: build
+    container_name: seriesight-migrate
+    command: bunx prisma migrate deploy --schema prisma/schema.production.prisma
+    environment:
+      PROD_DATABASE_URL: postgresql://seriesight:${POSTGRES_PASSWORD}@db:5432/seriesight
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ../../prisma/migrations:/app/prisma/migrations:ro
+
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: seriesight-app
+    restart: unless-stopped
+    # Coolify/Traefik routes the public domain to container port 4180 over the
+    # Coolify proxy network. `expose` documents the port; nothing is published
+    # to the host, so it cannot collide with other projects' loopback ports.
+    expose:
+      - "4180"
+    environment:
+      NODE_ENV: production
+      PORT: 4180
+      HOSTNAME: 0.0.0.0
+      PROD_DATABASE_URL: postgresql://seriesight:${POSTGRES_PASSWORD}@db:5432/seriesight
+      APP_ORIGIN: ${APP_ORIGIN:?APP_ORIGIN must be the exact external https origin}
+      GRID_API_KEY: ${GRID_API_KEY:-}
+      AUTH_INVITE_CODE: ${AUTH_INVITE_CODE:-}
+      # Behind Coolify/Traefik (or cloudflared): trust forwarded proxy headers.
+      TRUST_AUTH_PROXY: "true"
+      # Without RESEND/verified sender, set this to false so coach invite
+      # sign-in is not blocked on email verification; the one-click fixture
+      # judge access never requires email. Re-enable once Resend is live.
+      REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-true}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-notifications@aiazimara.com}
+      EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-support@aiazimara.com}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      ALERT_WEBHOOK_SECRET: ${ALERT_WEBHOOK_SECRET:-}
+      # Integration management APIs stay opt-in until webhook egress/inbound
+      # adapter authorization is reviewed; dispatch loop stays off.
+      INTEGRATION_APIS_ENABLED: "false"
+      SERIESIGHT_DISPATCH_INTERVAL_MS: "0"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4180/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  seriesight_pgdata:
