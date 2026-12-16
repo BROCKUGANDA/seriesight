@@ -1,120 +1,112 @@
-# Hetzner / Coolify deployment runbook
+# Hetzner / Cloudflare Tunnel deployment runbook
 
 Target: the shared Coolify server **`hetzner-hermes`** (`135.181.83.101`, SSH
-alias `hetzner-hermes`). This is a **separate, new Seriesight instance** — it does
-**not** move the existing live production host, its PostgreSQL data, or
-`seriesight.aiazimara.com`. The documented OVH/shared-edge deployment
-([VPS_DEPLOY.md](VPS_DEPLOY.md)) remains the home of the live judge-facing demo
-and its Cloudflare + nginx/SNI + Cloudflare-Origin-CA + Caddy edge.
+alias `hetzner-hermes`). Seriesight is live at **`https://seriesight.aiazimara.com`**:
 
-The Hetzner box already runs Coolify + Traefik and unrelated stacks
-(`terrafield-atlas`, `plumbline`, `faultline`, `coolify`). Seriesight deploys as
-an isolated Compose project (`seriesight-*` names, internal database, no host
-port publishes). **Do not modify the other projects, the shared Traefik/Coolify
-proxy, or the host nginx/cloudflared tunnels.**
+Cloudflare (proxied, SSL strict, Always Use HTTPS) → Cloudflare Tunnel
+`seriesight` (`82633df5-f486-4c9b-bb1a-4bbebcee9404`) → `seriesight-tunnel`
+(`cloudflared`) → `seriesight-app:4180` → `seriesight-db` (internal-only
+PostgreSQL 16).
 
-The Coolify-specific Compose file is
+The legacy OVH/shared-edge deployment ([VPS_DEPLOY.md](VPS_DEPLOY.md)) is no
+longer the public origin for `seriesight.aiazimara.com`.
+
+The box also runs Coolify + Traefik and unrelated stacks (`terrafield-atlas`,
+`plumbline`, `faultline`, `coolify`). Seriesight deploys as an isolated Compose
+project (`seriesight-*` names, internal database, no host port publishes).
+**Do not modify the other projects, the shared Traefik/Coolify proxy, or the
+other projects' cloudflared tunnels.**
+
+The Compose file is
 [`../deploy/hetzner/compose.coolify.yaml`](../deploy/hetzner/compose.coolify.yaml):
-`db` (Postgres 16, internal), a one-shot profile-gated `migrate`, and `app`
-(Next standalone on container port `4180`, non-root / capabilities dropped /
-healthcheck / JSON logs). It intentionally omits the OVH-only Caddy +
-Origin-CA edge and loopback `8089/8453` front door — on this host Coolify/Traefik
-or a dedicated cloudflared tunnel is the edge.
 
-## Inputs only you can provide
+| Service | Purpose |
+|---|---|
+| `db` | PostgreSQL 16, internal compose network only (no host port) |
+| `migrate` | One-shot, profile-gated `prisma migrate deploy` against `db` |
+| `app` | Next.js standalone on container port `4180`, non-root, capabilities dropped, healthcheck, JSON logs |
+| `tunnel` | `cloudflare/cloudflared` connector on the compose network (`TUNNEL_TOKEN` from `.env`) |
 
-I cannot invent these or click Coolify/Cloudflare from the repo. Set them in the
-Coolify service environment (or a private server-side `.env`, mode 600) — never
-commit values or paste long-lived secrets into chat:
+The Cloudflare Tunnel is **remotely managed** in Cloudflare:
 
-1. **Assigned hostname** (`APP_ORIGIN`), e.g. `https://<your-hostname>`.
-   - For **Coolify/Traefik + automatic TLS**: create a public DNS **A/AAAA
-     record** for that hostname → `135.181.83.101`. For HTTP-01 Let's Encrypt,
-     keep it Cloudflare **DNS-only (grey cloud)**, or use Cloudflare DNS
-     challenge. Do **not** repoint the existing proxied `seriesight.aiazimara.com`
-     (orange cloud → OVH) here without planning the full live cutover +
-     Origin-CA/Full-Strict/TLS migration. Prefer a distinct hostname for this
-     separate Hetzner instance.
-   - For a **Cloudflare Tunnel** route (no public A record / no host 80/443 / no
-     Let's Encrypt): create a **dedicated** tunnel + public hostname for
-     Seriesight and route it to the app. Do **not** reuse the existing
-     `faultline` / `plumbline` tunnel tokens or credentials. Provide the new
-     tunnel token/route (or run the tunnel on the host) — this needs your
-     Cloudflare Zero Trust access.
-2. **Coolify panel/API access**, or perform the UI steps below yourself.
-3. **Secrets**: `POSTGRES_PASSWORD` (required, strong unique), `APP_ORIGIN`
-   (required exact origin). Optional: `AUTH_INVITE_CODE`,
-   `REQUIRE_EMAIL_VERIFICATION`, `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`,
-   `EMAIL_REPLY_TO`, `ALERT_WEBHOOK_URL`, `ALERT_WEBHOOK_SECRET`, `GRID_API_KEY`.
-   `TRUST_AUTH_PROXY=true`, `INTEGRATION_APIS_ENABLED=false`,
-   `SERIESIGHT_DISPATCH_INTERVAL_MS=0` are already set safely in the Compose file.
+- Ingress: `seriesight.aiazimara.com` → `http://seriesight-app:4180`,
+  fallback `http_status:404`.
+- DNS: `seriesight.aiazimara.com` is a proxied CNAME to
+  `82633df5-f486-4c9b-bb1a-4bbebcee9404.cfargotunnel.com`.
+- No public A record, no Traefik labels, no origin certificate and no ACME
+  challenge are needed for this hostname. The zone has "Always Use HTTPS" on,
+  so HTTP-01 through the Cloudflare proxy would fail; the tunnel avoids that.
 
-## Coolify UI path (recommended on this host)
+## Deployment state
 
-1. Coolify → **New Project** → add a **Docker Compose / Compose Stack** resource
-   from Git: `https://github.com/BROCKUGANDA/seriesight.git`, branch **`main`**
-   (or `staging` for the RC).
-2. Set **Base Directory** `/` and **Compose file**
-   `deploy/hetzner/compose.coolify.yaml`. Coolify checks out the full repo, so
-   the build contexts `../..` and the `../../prisma/migrations` mount resolve to
-   the repository root (same relative layout as the proven OVH file).
-3. In the service **Environment**, set at minimum `POSTGRES_PASSWORD` and
-   `APP_ORIGIN=https://<your-hostname>`, plus any optional secrets above.
-4. On the **app** service set the public **Domain(s)** to `<your-hostname>` and
-   the container/target port **`4180`**; let Coolify/Traefik manage routing + TLS.
-   Do not publish `db` or `app` host ports. (Tunnel alternative: skip the
-   Coolify domain/LE and attach a dedicated cloudflared route to
-   `http://app:4180` over the Compose network, or to a loopback-published port.)
-5. **Deploy**. Coolify builds the image from the Dockerfile and starts `db` +
-   `app`; the `migrate` one-shot is profile-gated and is not a long-running
-   service.
+- Checkout: `/opt/seriesight` (branch `main`), private `.env` mode `600`.
+- Compose file: `deploy/hetzner/compose.coolify.yaml`.
+- Required environment in `.env`:
 
-### Run migrations once (fresh database)
+  ```bash
+  POSTGRES_PASSWORD=...              # strong unique secret
+  APP_ORIGIN=https://seriesight.aiazimara.com
+  CLOUDFLARE_TUNNEL_TOKEN=...        # remotely-managed tunnel token
+  ```
 
-This Hetzner volume is new and empty, so both checked-in migrations apply
-cleanly with no baseline. After `db` is healthy, run the `migrate` profile once:
+  Optional: `AUTH_INVITE_CODE`, `REQUIRE_EMAIL_VERIFICATION` (currently
+  `false` for demo), `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_REPLY_TO`,
+  `ALERT_WEBHOOK_URL`, `ALERT_WEBHOOK_SECRET`, `GRID_API_KEY`.
+  `TRUST_AUTH_PROXY=true`, `INTEGRATION_APIS_ENABLED=false` and
+  `SERIESIGHT_DISPATCH_INTERVAL_MS=0` are already set in the Compose file.
 
-- Coolify: use **Run command** on the migrate image/service, or
-- SSH (`hetzner-hermes`) in the Coolify project/checkout directory:
+## Update / redeploy
 
 ```bash
+cd /opt/seriesight
+git fetch origin main && git reset --hard origin/main
+docker compose --env-file .env -f deploy/hetzner/compose.coolify.yaml build app
+# Only when prisma/migrations changed (run before the app rollout):
 docker compose --env-file .env -f deploy/hetzner/compose.coolify.yaml --profile migrate run --rm migrate
+docker compose --env-file .env -f deploy/hetzner/compose.coolify.yaml up -d --no-deps app
+docker compose --env-file .env -f deploy/hetzner/compose.coolify.yaml up -d --no-deps tunnel
 ```
 
-Then ensure `app` is up (`... up -d --no-deps app`, or redeploy via Coolify).
+Use `up -d` without `--no-deps` when `db` does not exist yet (fresh host).
+Never use `db push` or a destructive reset on the live database; schema changes
+go through versioned migrations in `prisma/migrations`. Back up PostgreSQL
+before schema changes.
+
+### Fresh host bootstrap
+
+```bash
+mkdir -p /opt && cd /opt
+git clone --branch main https://github.com/BROCKUGANDA/seriesight.git seriesight
+cd /opt/seriesight
+umask 077
+cat > .env <<EOF
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+APP_ORIGIN=https://seriesight.aiazimara.com
+CLOUDFLARE_TUNNEL_TOKEN=<tunnel token from Cloudflare>
+REQUIRE_EMAIL_VERIFICATION=false
+EOF
+chmod 600 .env
+docker compose --env-file .env -f deploy/hetzner/compose.coolify.yaml up -d db
+docker compose --env-file .env -f deploy/hetzner/compose.coolify.yaml --profile migrate run --rm migrate
+docker compose --env-file .env -f deploy/hetzner/compose.coolify.yaml up -d app tunnel
+```
+
+Create the tunnel once with the Cloudflare API/Zero Trust dashboard
+(`config_src: "cloudflare"`), set the ingress rule and proxied CNAME above,
+and put its token in `.env` as `CLOUDFLARE_TUNNEL_TOKEN`. Do not reuse another
+project's tunnel token.
 
 ## Verify
 
-- `GET https://<your-hostname>/api/health` → `200`, `checks.database.status=pass`.
-- Open `https://<your-hostname>/#/signin` → **Enter fixture demo** (no account,
-  email, or GRID key). Data Sources shows the honest `GRID_CREDENTIAL_MISSING`
-  state without a key.
-- Optional API smoke from a machine with Node:
-  `node scripts/judge-smoke.mjs https://<your-hostname> --draft`
-  (creates and revokes its own sandbox).
-- If `REQUIRE_EMAIL_VERIFICATION=true` but Resend/sender isn't configured for
-  this host, coach invite sign-in waits on email; the one-click fixture judge
-  access is unaffected. Set `REQUIRE_EMAIL_VERIFICATION=false` for a demo/preview
-  instance until Resend + a verified sender/domain are ready.
-
-## CLI/SSH alternative (isolated, no shared-edge changes)
-
-With root Docker on `hetzner-hermes`, the same file runs the isolated
-`db`/`migrate`/`app` stack on an internal network without touching host
-80/443, Traefik, Coolify, nginx, or other projects:
-
 ```bash
-# on the server, in a reviewed checkout of the repo
-cd <seriesight-checkout>
-umask 077
-printf 'POSTGRES_PASSWORD=%s\nAPP_ORIGIN=%s\n' "$(openssl rand -hex 24)" "https://<your-hostname>" > .env
-# add optional RESEND_*/AUTH_INVITE_CODE/... to .env (mode 600)
-docker compose --env-file .env -f deploy/hetzner/compose.coolify.yaml up -d db
-docker compose --env-file .env -f deploy/hetzner/compose.coolify.yaml --profile migrate run --rm migrate
-docker compose --env-file .env -f deploy/hetzner/compose.coolify.yaml up -d app
+curl -fsS https://seriesight.aiazimara.com/api/health        # status healthy, database pass
+node scripts/judge-smoke.mjs https://seriesight.aiazimara.com --draft
+docker logs --tail 20 seriesight-tunnel                      # Registered tunnel connection
+docker ps --filter name=seriesight
 ```
 
-Public reachability still requires the Coolify/Traefik domain+TLS or a dedicated
-cloudflared tunnel/route from the inputs above; the isolated stack alone does not
-claim the domain. Never reuse another project's tunnel token, Cloudflare
-credentials, or the OVH Origin-CA wildcard key on this host.
+- Open `https://seriesight.aiazimara.com/#/signin` → **Enter fixture demo**
+  (no account, email, or GRID key). Data Sources shows the honest
+  `GRID_CREDENTIAL_MISSING` state without a key.
+- If `REQUIRE_EMAIL_VERIFICATION=true` but Resend/sender is not configured,
+  coach invite sign-in waits on email; fixture judge access is unaffected.

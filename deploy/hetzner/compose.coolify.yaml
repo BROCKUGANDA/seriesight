@@ -2,10 +2,11 @@
 #
 # Target: the shared Coolify server `hetzner-hermes`. Unlike
 # deploy/vps/compose.yaml (OVH shared nginx + Cloudflare Origin CA + a Caddy
-# edge on loopback 8089/8453 behind an external front door), this target lets
-# Coolify/Traefik own host ports 80/443 and TLS, OR fronts the app with a
-# dedicated cloudflared tunnel. It deliberately has NO OVH Caddy/nginx/
-# Origin-CA edge service and NO Cloudflare wildcard cert dependency.
+# edge on loopback 8089/8453 behind an external front door), this target fronts
+# the app with a dedicated Cloudflare Tunnel (`tunnel` service below) on the
+# compose network, so no host port is published and Cloudflare terminates
+# public TLS. It deliberately has NO OVH Caddy/nginx/Origin-CA edge service and
+# NO Cloudflare wildcard cert dependency.
 #
 # Isolation: distinct project/container/volume names (seriesight-*), an
 # internal-only db (no host port), and the app on container port 4180 reached
@@ -17,7 +18,8 @@
 #   APP_ORIGIN          exact external origin, e.g. https://seriesight.example.com
 # Optional: AUTH_INVITE_CODE, REQUIRE_EMAIL_VERIFICATION, RESEND_API_KEY,
 #   EMAIL_FROM_ADDRESS, EMAIL_REPLY_TO, ALERT_WEBHOOK_URL, ALERT_WEBHOOK_SECRET,
-#   GRID_API_KEY. Never commit values. See docs/HETZNER_COOLIFY_DEPLOY.md.
+#   GRID_API_KEY, CLOUDFLARE_TUNNEL_TOKEN (required by the tunnel service).
+#   Never commit values. See docs/HETZNER_COOLIFY_DEPLOY.md.
 
 name: seriesight
 
@@ -104,6 +106,31 @@ services:
       timeout: 5s
       retries: 5
       start_period: 40s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # Cloudflare Tunnel connector for https://seriesight.aiazimara.com.
+  # The tunnel is remotely managed in Cloudflare (ingress rule:
+  # seriesight.aiazimara.com -> http://seriesight-app:4180, fallback 404);
+  # this container only runs the connector on the compose network, so the app
+  # needs no host port, no Coolify/Traefik labels, and no origin certificate.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: seriesight-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN must be set}
+    depends_on:
+      app:
+        condition: service_healthy
     security_opt:
       - no-new-privileges:true
     cap_drop:
