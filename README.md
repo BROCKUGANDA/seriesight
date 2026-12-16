@@ -94,7 +94,7 @@ Seriesight has invite-based coach authentication, salted password hashes, expiri
 
 Phase 2 adds email verification and password recovery through Resend, owner/coach enforcement on billing mutations, tenant-scoped payment history, signed operational alerting, role-aware UI gating for import and invitation actions, and an executable backup-restore drill script. Billing APIs are now available to authorized workspace owners; integration management APIs remain opt-in until webhook egress and inbound adapter authorization are reviewed.
 
-Before public launch, complete an independent security review, configure transactional email and alerting secrets, perform the backup-restore drill on the production volume, and enable integration APIs only after egress review. Production use also requires separate authorization under the Business Source License and compliance with applicable GRID data terms; non-production use and redistribution are governed by the license itself. See [`docs/SECURITY.md`](docs/SECURITY.md) and [`LICENSE`](LICENSE).
+Before public launch, complete an independent security review, configure transactional email and alerting secrets, perform the backup-restore drill on the production volume, and enable integration APIs only after egress review. Production use also requires separate authorization under the Business Source License and compliance with applicable GRID data terms; non-production use and redistribution are governed by the license itself. Commercial production licensing and a Cloud9 negotiation draft are set out in [`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md). See [`docs/SECURITY.md`](docs/SECURITY.md) and [`LICENSE`](LICENSE).
 
 ## Branches & release automation
 
@@ -161,6 +161,7 @@ Experimental payment endpoints are omitted from this user-facing API list. They 
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — production runbook, database provisioning
 - [`docs/AI_WORKFLOW_STORY.md`](docs/AI_WORKFLOW_STORY.md) — tooling and AI-assisted workflow evidence
 - [`NOTICE.md`](NOTICE.md) — third-party components and their licenses
+- [`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md) — commercial production license information and Cloud9 negotiation draft
 
 ## Scope and boundaries
 
@@ -171,3 +172,5 @@ Seriesight is a **pre-match** tool. It does not replace the game client, execute
 **Business Source License 1.1** — see [LICENSE](LICENSE).
 
 In short: you may read, use, modify and redistribute Seriesight as allowed by the BSL 1.1 terms. **Production use requires separate authorization** before the change date; the license does not prohibit all commercial non-production activity. On **2030-11-18**, the code converts to **GNU GPL version 2.0 or later**. BSL 1.1 is source-available, not an OSI-approved open-source license; see [NOTICE.md](NOTICE.md) for third-party components and their separate licenses.
+
+**Commercial licensing / sale.** The copyright owner, Otema Okot Araa Andrew, retains all commercial rights and offers a separate commercial production license or acquisition to organizations such as Cloud9. See [`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md) for the commercial terms and Cloud9 negotiation draft. Any commercial GRID data use, Riot/Data Dragon use and third-party component use remains subject to the applicable provider and third-party terms.

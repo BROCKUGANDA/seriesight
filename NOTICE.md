@@ -2,7 +2,11 @@
 
 The root [LICENSE](LICENSE) applies to Seriesight's original source code; it is
 Business Source License 1.1, not MIT. Third-party components keep their own
-licenses and must not be relicensed under the root license. Examples include:
+licenses and must not be relicensed under the root license. Separate commercial
+production rights are offered by the copyright owner under
+[`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md); that document does not
+relicense any third-party component or data. Examples of third-party components
+include:
 
 | Component | Where | License |
 |---|---|---|
@@ -18,4 +22,6 @@ Dragon assets are committed to this repository.
 
 GRID esports data is never committed to this repository. The GRID provider
 adapter activates only when a server-side `GRID_API_KEY` is configured and
-respects GRID's Open Access (non-commercial) terms.
+respects GRID's Open Access (non-commercial) terms. Commercial use of GRID data
+requires the appropriate commercial license from GRID and is not granted by
+Seriesight's root license or its commercial license draft.
