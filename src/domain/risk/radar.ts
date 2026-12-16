@@ -4,6 +4,7 @@
  * evidence and a mitigation suggestion. Findings are informational only and
  * never mutate draft state.
  */
+import { ALL_ROLES } from "@/domain/types";
 import type { DraftGameState, DraftRuleset, Role, Side } from "@/domain/types";
 import { getChampion } from "@/fixtures/champions";
 
@@ -30,6 +31,12 @@ export interface RiskContext {
   poolSize: number;
   /** Minimum sample size considered reliable. */
   minSampleSize: number;
+  /** Configured Fearless mode; standard draft ("none") never inherits picks. */
+  rulesetMode?: "none" | "hard" | "soft";
+  rulesetScope?: "both" | "own";
+  /** Remaining available champions per role for our side at the current board. */
+  availableByRole?: Partial<Record<Role, number>>;
+  restrictedChampionIds?: string[];
 }
 
 function severityFromScore(score: number): RiskSeverity {
@@ -97,9 +104,10 @@ export function computeDraftRisks(state: DraftGameState, ctx: RiskContext): Risk
     });
   }
 
-  // 3. Fearless pressure: when series has >1 game, picks reduce future availability.
-  if (ctx.seriesGames > 1) {
-    const fearlessMode = state.rulesetId.includes("hard") ? "hard" : "soft";
+  // 3. Fearless pressure: only when the configured ruleset is Fearless and the
+  // series has more than one game; picks reduce future availability.
+  if (ctx.seriesGames > 1 && ctx.rulesetMode && ctx.rulesetMode !== "none") {
+    const fearlessMode = ctx.rulesetMode;
     const pressure = Math.min(1, uniquePicks.size / Math.max(1, ctx.poolSize * 0.2));
     if (pressure >= 0.3) {
       findings.push({
@@ -107,13 +115,48 @@ export function computeDraftRisks(state: DraftGameState, ctx: RiskContext): Risk
         category: "Fearless exhaustion risk",
         severity: severityFromScore(pressure),
         title: `${fearlessMode === "hard" ? "Hard" : "Soft"} Fearless pressure`,
-        evidence: `${uniquePicks.size} champions consumed this game; ${ctx.seriesGames - 1} further game(s) will inherit restrictions.`,
+        evidence: `${uniquePicks.size} champions consumed this game; ${ctx.seriesGames - 1} further game(s) will inherit restrictions${ctx.rulesetScope ? ` under ${ctx.rulesetScope} scope` : ""}.`,
         formula: "min(1, picksThisGame / (poolSize * 0.2))",
         impact: "Later games may lose access to comfort picks.",
         mitigation: "Reserve high-priority champions for later games where the ruleset allows.",
         relatedSessionId: ctx.sessionId,
         calculatedAt: now,
       });
+    }
+  }
+
+  // 3b. Role-pool depletion on our side: report roles with <= 2 available champions.
+  if (ctx.availableByRole) {
+    for (const role of ALL_ROLES) {
+      const count = ctx.availableByRole[role];
+      if (count === undefined) continue;
+      if (count <= 1) {
+        findings.push({
+          id: `role-pool-${role}`,
+          category: "Role-pool depletion",
+          severity: "high",
+          title: `${role} pool nearly exhausted`,
+          evidence: `${count} available champion${count === 1 ? "" : "s"} for ${role} after current bans${ctx.restrictedChampionIds && ctx.restrictedChampionIds.length > 0 ? " and Fearless restrictions" : ""}.`,
+          formula: `availableChampions(${role}, ourSide) <= 1`,
+          impact: `Your side may be unable to fill ${role} with a legal, comfortable pick.`,
+          mitigation: `Reserve a ${role} pick early or relax ban/Fearless pressure before finalizing.`,
+          relatedSessionId: ctx.sessionId,
+          calculatedAt: now,
+        });
+      } else if (count <= 2) {
+        findings.push({
+          id: `role-pool-${role}`,
+          category: "Role-pool depletion",
+          severity: "medium",
+          title: `${role} pool under pressure`,
+          evidence: `${count} available champions for ${role} after current bans${ctx.restrictedChampionIds && ctx.restrictedChampionIds.length > 0 ? " and Fearless restrictions" : ""}.`,
+          formula: `availableChampions(${role}, ourSide) <= 2`,
+          impact: `Limited ${role} flexibility if the opponent targets the remaining options.`,
+          mitigation: `Consider securing ${role} earlier or keeping a flex option available.`,
+          relatedSessionId: ctx.sessionId,
+          calculatedAt: now,
+        });
+      }
     }
   }
 

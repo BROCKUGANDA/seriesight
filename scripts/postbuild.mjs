@@ -17,4 +17,14 @@ for (const [src, dest] of copies) {
   fs.cpSync(src, dest, { recursive: true });
   console.log(`postbuild: copied ${path.relative(ROOT, src)} -> ${path.relative(ROOT, dest)}`);
 }
+// The standalone server changes its cwd into .next/standalone, so the embedded
+// SQLite demo database must live beside the traced prisma folder for local
+// `bun run start` to work. PostgreSQL deployments ignore this file.
+const demoDb = path.join(ROOT, "prisma", "db", "seriesight.db");
+if (fs.existsSync(demoDb)) {
+  const dest = path.join(ROOT, ".next", "standalone", "prisma", "db", "seriesight.db");
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(demoDb, dest);
+  console.log("postbuild: copied prisma/db/seriesight.db -> .next/standalone/prisma/db/seriesight.db");
+}
 console.log("postbuild: standalone bundle assembled");

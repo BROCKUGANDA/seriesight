@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { eventRate, phaseStats, gameDuration } from "@/domain/macro/metrics";
-import { findSequences, topSequences } from "@/domain/macro/sequences";
+import { findSequences, topSequences, STANDARD_PATTERNS } from "@/domain/macro/sequences";
+import { getMacroAnalysis } from "@/services/macro";
 
 describe("eventRate", () => {
   const events = [
@@ -64,6 +65,22 @@ describe("gameDuration", () => {
 
   it("returns zero when no valid durations", () => {
     expect(gameDuration([{ durationMs: undefined }])).toEqual({ avgMs: 0, count: 0 });
+  });
+});
+
+describe("macro analysis sequences", () => {
+  it("derives strategic sequences from the real fixture timeline only", async () => {
+    const analysis = await getMacroAnalysis("NVX", {});
+    expect(Array.isArray(analysis.sequences)).toBe(true);
+    expect(analysis.sequences.length).toBeGreaterThan(0);
+    const timelineGameIds = new Set(analysis.timeline.map((game) => game.gameId));
+    const patternKeys = STANDARD_PATTERNS.map((pattern) => pattern.join(">"));
+    for (const sequence of analysis.sequences) {
+      expect(sequence.occurrences).toBeGreaterThanOrEqual(2);
+      expect(sequence.gameIds.length).toBe(sequence.occurrences);
+      for (const gameId of sequence.gameIds) expect(timelineGameIds.has(gameId)).toBe(true);
+      expect(patternKeys).toContain(sequence.pattern.join(">"));
+    }
   });
 });
 

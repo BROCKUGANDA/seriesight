@@ -61,9 +61,13 @@ export function neighbors(g: EvidenceGraph, id: string): GraphNode[] {
   return out;
 }
 
-export function search(g: EvidenceGraph, query: string): GraphNode[] {
+export function searchNodes(nodes: GraphNode[], query: string): GraphNode[] {
   const q = query.toLowerCase();
-  return [...g.nodes.values()].filter((n) => n.label.toLowerCase().includes(q));
+  return nodes.filter((n) => n.label.toLowerCase().includes(q));
+}
+
+export function search(g: EvidenceGraph, query: string): GraphNode[] {
+  return searchNodes([...g.nodes.values()], query);
 }
 
 /** Build a path of node ids from `from` to `to` via BFS. */

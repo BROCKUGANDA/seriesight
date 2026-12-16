@@ -28,16 +28,17 @@ interface MacroAnalysis {
   excludedGames: string[];
   modules: MacroModule[];
   intervals: { label: string; dragons: number; heralds: number; barons: number; turrets: number; kills: number; gamesContributing: number }[];
+  sequences?: { pattern: string[]; occurrences: number; gameIds: string[] }[];
   timeline: { gameId: string; gameNumber: number; seriesId: string; patch: string; durationSec: number; blueTeamId: string; redTeamId: string; events: { id: string; type: string; timestampSec: number; teamId: string | null; value?: number }[] }[];
 }
 interface TeamRow { id: string; shortName: string; name: string }
 
 const EVENT_META: Record<string, { label: string; color: string; Glyph: (p: { size?: number }) => React.ReactNode }> = {
-  dragon: { label: "Dragon", color: "#3FE8A4", Glyph: DragonGlyph },
-  herald: { label: "Herald", color: "#9D7BFF", Glyph: HeraldGlyph },
-  baron: { label: "Baron", color: "#FFC46B", Glyph: BaronGlyph },
-  turret: { label: "Turret", color: "#C6FF3E", Glyph: ObjectiveGlyph },
-  kill: { label: "Kill", color: "#FF6D5E", Glyph: PickGlyph },
+  dragon: { label: "Dragon", color: "var(--accent-green)", Glyph: DragonGlyph },
+  herald: { label: "Herald", color: "var(--accent-violet)", Glyph: HeraldGlyph },
+  baron: { label: "Baron", color: "var(--accent-amber)", Glyph: BaronGlyph },
+  turret: { label: "Turret", color: "var(--accent-cyan)", Glyph: ObjectiveGlyph },
+  kill: { label: "Kill", color: "var(--accent-coral)", Glyph: PickGlyph },
 };
 
 export function MacroAtlas() {
@@ -233,6 +234,43 @@ export function MacroAtlas() {
                 </tbody>
               </table>
             </div>
+          </Panel>
+
+          {/* Strategic sequences */}
+          <Panel
+            title="Strategic sequences"
+            subtitle="Recurring ordered event patterns from recorded team events — correlation only, never causation"
+          >
+            {!analysis.sequences || analysis.sequences.length === 0 ? (
+              <EmptyState
+                title="No sequences detected"
+                message="No documented event pattern occurred in at least two eligible games for this team under the current filters."
+              />
+            ) : (
+              <div className="scroll-x overflow-x-auto rounded-lg border border-[var(--border-subtle)]" role="region" aria-label="Strategic sequences, scrollable horizontally" tabIndex={0}>
+                <table className="w-full min-w-[520px] text-left text-xs">
+                  <thead className="bg-[var(--surface-2)] text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Pattern</th>
+                      <th className="px-3 py-2 text-right font-medium">Occurrences</th>
+                      <th className="px-3 py-2 font-medium">Games</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    {analysis.sequences.map((sequence) => (
+                      <tr key={sequence.pattern.join(">")}>
+                        <td className="px-3 py-2 font-mono text-[var(--text-primary)]">{sequence.pattern.join(" → ")}</td>
+                        <td className="tnum px-3 py-2 text-right text-[var(--text-primary)]">{sequence.occurrences}</td>
+                        <td className="px-3 py-2 font-mono text-[10px] text-[var(--text-muted)]">{sequence.gameIds.join(", ")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+              Minimum observation threshold: 2 games. Sequences describe recorded order only — they do not imply causation or predict outcomes.
+            </p>
           </Panel>
 
           {/* Macro timeline */}

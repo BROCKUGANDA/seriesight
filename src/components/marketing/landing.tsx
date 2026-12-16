@@ -20,6 +20,8 @@ import {
   TeamGlyph,
   FilmGlyph,
   CalendarGlyph,
+  RiskGlyph,
+  ConfidenceGlyph,
 } from "@/components/icons/seriesight-icons";
 import { FAQS, HOWTO_STEPS, CONTACT_EMAIL } from "@/lib/commercial";
 import { useHashRoute } from "@/hooks/use-hash-route";
@@ -93,10 +95,34 @@ const WORKSPACES = [
     copy: "Review provider status and the server-side GRID integration settings.",
   },
   {
+    glyph: RiskGlyph,
+    name: "Draft Risk Radar",
+    route: "risk-radar" as const,
+    copy: "Explainable draft risks with severity, evidence, formula, impact and mitigation.",
+  },
+  {
+    glyph: CompositionGlyph,
+    name: "Self-Scout",
+    route: "self-scout" as const,
+    copy: "Own-team roster, champion history, CSV game import and coaching objectives.",
+  },
+  {
+    glyph: ConfidenceGlyph,
+    name: "AI Analyst",
+    route: "ai-analyst" as const,
+    copy: "Evidence-grounded answers that cite verified workspace records or say when evidence is insufficient.",
+  },
+  {
+    glyph: EvidenceGlyph,
+    name: "Report Studio",
+    route: "reports" as const,
+    copy: "Generate, version, approve and print evidence-backed coaching reports.",
+  },
+  {
     glyph: CompositionGlyph,
     name: "Workspace Settings",
     route: "settings" as const,
-    copy: "Set local workspace preferences, including reduced motion and haptic feedback.",
+    copy: "Set local workspace preferences, including theme, reduced motion and haptic feedback.",
   },
 ];
 
@@ -189,7 +215,7 @@ export function LandingPage() {
                   <button
                     type="button"
                     onClick={openDemo}
-                    className="signal-gradient sheen press-fx min-h-[52px] w-full rounded-lg px-6 text-[15px] font-bold text-[#0e1405] shadow-lg transition-opacity hover:opacity-95 sm:w-auto"
+                    className="signal-gradient sheen press-fx min-h-[52px] w-full rounded-lg px-6 text-[15px] font-bold text-[var(--bg-void)] shadow-lg transition-opacity hover:opacity-95 sm:w-auto"
                   >
                     Explore the fixture demo
                   </button>
@@ -438,12 +464,12 @@ export function LandingPage() {
                   Know what the demo includes—and what it does not
                 </h2>
                 <p className="mt-4 text-[15px] leading-relaxed text-[var(--text-secondary)]">
-                  The workspace uses independently authored, labelled fixture data. It is not a live feed, a source of
-                  official match results, or a production-ready multi-tenant service.
+                  The workspace uses independently authored, labelled fixture data. It is not a live feed or a source of
+                  official match results.
                 </p>
                 <p className="mt-3 text-[15px] leading-relaxed text-[var(--text-secondary)]">
-                  Before a public commercial deployment, add authentication, workspace authorization, rate limiting,
-                  approved outbound destinations, monitoring and verified backup procedures.
+                  Authentication, workspace authorization, request throttling and same-origin checks are implemented;
+                  GRID credentials stay server-side and the fixture workspace remains available without keys.
                 </p>
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -451,7 +477,7 @@ export function LandingPage() {
                   { title: "Fixture-labelled", copy: "The demo does not mix its sample records into official-data views." },
                   { title: "Evidence-linked", copy: "Dashboard metrics expose evidence IDs that resolve to source records and covered games." },
                   { title: "Credential-aware", copy: "GRID credentials stay server-side; provider access depends on deployment configuration and data terms." },
-                  { title: "Not production-ready", copy: "Authentication, ownership checks and request throttling are not implemented in this demo." },
+                  { title: "Workspace-scoped", copy: "Playbook, roster, VOD review, report and scenario records persist per workspace; organization roles gate team management." },
                 ].map((card) => (
                   <article key={card.title} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)]/70 p-5">
                     <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">{card.title}</h3>
@@ -478,7 +504,7 @@ export function LandingPage() {
             </a>
             <a href="https://github.com/BROCKUGANDA/seriesight/blob/staging/docs/SECURITY.md" target="_blank" rel="noreferrer" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-5 transition-colors hover:border-[var(--accent-cyan)]">
               <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">Review deployment boundaries</h3>
-              <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">Authentication, workspace ownership, HTTP throttling and outbound destination controls remain required for public deployment.</p>
+              <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">Review the security review, secret handling and provider licensing boundaries before any public launch.</p>
             </a>
           </div>
           <p className="mt-6 text-center text-[13px] text-[var(--text-muted)]">There is no supported public payment flow. Do not expose the experimental billing endpoints or use them with real funds.</p>
@@ -541,7 +567,7 @@ export function LandingPage() {
                 <button
                   type="button"
                   onClick={openDemo}
-                  className="signal-gradient sheen press-fx min-h-[52px] rounded-lg px-6 text-[15px] font-bold text-[#0e1405] shadow-lg transition-opacity hover:opacity-95"
+                  className="signal-gradient sheen press-fx min-h-[52px] rounded-lg px-6 text-[15px] font-bold text-[var(--bg-void)] shadow-lg transition-opacity hover:opacity-95"
                 >
                   Explore the demo
                 </button>

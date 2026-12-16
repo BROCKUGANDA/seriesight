@@ -22,6 +22,7 @@
     "docker:db": "docker compose up -d db",
     "docker:db:down": "docker compose down",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "verify": "prisma generate && prisma db push --skip-generate && tsc --noEmit && eslint . && vitest run && PROD_DATABASE_URL=postgresql://validate:validate@localhost:5432/validate prisma validate --schema prisma/schema.production.prisma",
     "dispatch:tick": "node scripts/dispatch-cron-worker.mjs --once",

@@ -15,6 +15,7 @@ import { SeriesGlyph, HardFearlessGlyph, SoftFearlessGlyph, CounterfactualGlyph,
 import { useWorkspaceStore, haptic } from "@/store/workspace";
 import type { DraftSession, FearlessMode, SeriesFormat } from "@/domain/types";
 import { getChampion } from "@/fixtures/champions";
+import { SeriesDecisionTree } from "@/components/workspaces/series-decision-tree";
 
 interface RestrictionsPayload {
   sessionId: string;
@@ -42,11 +43,12 @@ export function SeriesLab() {
   const [restrictionsState, setRestrictionsState] = useState<{ sessionId: string; payload: RestrictionsPayload } | null>(null);
   const [cf, setCf] = useState<CounterfactualPayload | null>(null);
   const [cfSource, setCfSource] = useState<{ gameNumber: number; remove: string } | null>(null);
-  const [cfAdd, setCfAdd] = useState("ksante");
+  const [cfAdd, setCfAdd] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiClientError | null>(null);
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [progressHelpOpen, setProgressHelpOpen] = useState(false);
+  const [viewTab, setViewTab] = useState<"board" | "tree">("board");
 
   useEffect(() => {
     apiFetch<TeamRow[]>("/api/teams").then(setTeams).catch(() => setTeams([]));
@@ -80,6 +82,8 @@ export function SeriesLab() {
       setActiveSession(s);
       setCf(null);
       setCfSource(null);
+      setCfAdd(s.pool.find((id) => getChampion(id)) ?? "");
+      setViewTab("board");
       pushToast(`Series Lab ready — ${cfgFormat} vs ${cfgOpponent}.`);
       haptic("pick", hapticsEnabled);
     } catch (e) {
@@ -101,7 +105,19 @@ export function SeriesLab() {
       pushToast(`Game ${result.session.currentGame} opened — availability recalculated.`);
       haptic("complete", hapticsEnabled);
     } catch (e) {
-      setError(e instanceof ApiClientError ? e : null);
+      if (e instanceof ApiClientError) {
+        setError(e);
+        if (e.code === "DRAFT_STALE_VERSION") {
+          const fresh = await apiFetch<DraftSession>(`/api/draft/sessions/${activeSession.id}`).catch(() => null);
+          if (fresh) {
+            setActiveSession(fresh);
+            setError(null);
+            pushToast("Series was stale — reloaded the latest state. No corruption occurred.", "warn");
+          }
+        }
+      } else {
+        setError(new ApiClientError({ code: "INTERNAL_ERROR", message: "Failed to advance the series.", retryable: true, recovery: "Retry." }));
+      }
     } finally {
       setBusy(false);
     }
@@ -115,7 +131,7 @@ export function SeriesLab() {
         sessionId: activeSession.id,
         baseGameNumber: gameNumber,
         removeChampionId: remove,
-        addChampionId: cfAdd,
+        addChampionId: cfAddValue,
       });
       setCf(result);
       setCfSource({ gameNumber, remove });
@@ -134,6 +150,10 @@ export function SeriesLab() {
   const session = activeSession;
   const restrictions = session && restrictionsState?.sessionId === session.id ? restrictionsState.payload : null;
   const maxGames = session ? (session.format === "BO1" ? 1 : session.format === "BO3" ? 3 : 5) : 5;
+  const cfPool = session ? session.pool.filter((id) => getChampion(id)) : [];
+  const cfAddValue = cfPool.includes(cfAdd) && cfAdd !== cfSource?.remove
+    ? cfAdd
+    : (cfPool.find((id) => id !== cfSource?.remove) ?? "");
 
   return (
     <div className="flex flex-col gap-6">
@@ -189,6 +209,29 @@ export function SeriesLab() {
         <>
           {error && <p role="alert" className="rounded border border-[var(--accent-coral)]/40 bg-[var(--accent-coral)]/10 px-3 py-2 text-xs text-[var(--accent-coral)]">{error.message} — {error.recovery}</p>}
 
+          <div className="flex gap-2" role="tablist" aria-label="Series Lab views">
+            {(["board", "tree"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={viewTab === tab}
+                onClick={() => setViewTab(tab)}
+                className={`min-h-[40px] rounded-lg border px-4 text-sm font-medium transition-colors ${
+                  viewTab === tab
+                    ? "border-[var(--accent-violet)]/60 bg-[var(--accent-violet)]/10 text-[var(--accent-violet)]"
+                    : "border-[var(--border-subtle)] bg-[var(--surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {tab === "board" ? "Series board" : "Decision tree"}
+              </button>
+            ))}
+          </div>
+
+          {viewTab === "tree" ? (
+            <SeriesDecisionTree sessionId={session.id} />
+          ) : (
+            <>
           {/* Five-game board */}
           <Panel
             title="Series board"
@@ -256,7 +299,7 @@ export function SeriesLab() {
                         </div>
                         {restr && (
                           <p className="tnum mt-auto text-[10px] text-[var(--text-muted)]">
-                            Remaining pool for this game: <span className="font-semibold text-[var(--text-primary)]">{restr.poolRemaining}</span> of 80
+                            Remaining pool for this game: <span className="font-semibold text-[var(--text-primary)]">{restr.poolRemaining}</span> of {session.pool.length}
                           </p>
                         )}
                       </>
@@ -295,8 +338,8 @@ export function SeriesLab() {
                 <svg viewBox="0 0 900 220" className="min-w-[720px]" role="img" aria-label="Series strategy map connecting picks to restrictions across games">
                   <defs>
                     <linearGradient id="map-line" x1="0" x2="1">
-                      <stop offset="0%" stopColor="#C6FF3E" />
-                      <stop offset="100%" stopColor="#9D7BFF" />
+                      <stop offset="0%" stopColor="var(--accent-cyan)" />
+                      <stop offset="100%" stopColor="var(--accent-violet)" />
                     </linearGradient>
                   </defs>
                   {restrictions.restrictions.map((r, i) => {
@@ -305,12 +348,12 @@ export function SeriesLab() {
                     return (
                       <g key={r.gameNumber}>
                         <line x1={x} y1="110" x2={x + 150} y2="110" stroke="url(#map-line)" strokeWidth="2" strokeDasharray={i < restrictions.restrictions.length - 1 ? "6 4" : undefined} opacity="0.7" />
-                        <circle cx={x} cy="110" r="26" fill="var(--surface-2)" stroke={r.gameNumber === session.currentGame ? "#9D7BFF" : "#464C5E"} strokeWidth={r.gameNumber === session.currentGame ? 2.5 : 1.2} />
-                        <text x={x} y="114" textAnchor="middle" fill="#F5F7FB" fontSize="13" fontWeight="600">G{r.gameNumber}</text>
-                        <text x={x} y="66" textAnchor="middle" fill="#C3CAD8" fontSize="10">picks locked</text>
-                        <text x={x} y="80" textAnchor="middle" fill="#C6FF3E" fontSize="12" fontWeight="700">{introduced}</text>
-                        <text x={x} y="150" textAnchor="middle" fill="#8D96A9" fontSize="10">pool</text>
-                        <text x={x} y="166" textAnchor="middle" fill="#FFC46B" fontSize="12" fontWeight="700">{r.poolRemaining}</text>
+                        <circle cx={x} cy="110" r="26" fill="var(--surface-2)" stroke={r.gameNumber === session.currentGame ? "var(--accent-violet)" : "var(--border-subtle)"} strokeWidth={r.gameNumber === session.currentGame ? 2.5 : 1.2} />
+                        <text x={x} y="114" textAnchor="middle" fill="var(--text-primary)" fontSize="13" fontWeight="600">G{r.gameNumber}</text>
+                        <text x={x} y="66" textAnchor="middle" fill="var(--text-secondary)" fontSize="10">picks locked</text>
+                        <text x={x} y="80" textAnchor="middle" fill="var(--accent-cyan)" fontSize="12" fontWeight="700">{introduced}</text>
+                        <text x={x} y="150" textAnchor="middle" fill="var(--text-muted)" fontSize="10">pool</text>
+                        <text x={x} y="166" textAnchor="middle" fill="var(--accent-amber)" fontSize="12" fontWeight="700">{r.poolRemaining}</text>
                       </g>
                     );
                   })}
@@ -320,13 +363,13 @@ export function SeriesLab() {
                       const x = 70 + (restrictions.restrictions.length - 1) * 190 + 150;
                       return (
                         <g>
-                          <circle cx={x} cy="110" r="22" fill="var(--surface-1)" stroke="#3FE8A4" strokeWidth="1.4" />
-                          <text x={x} y="106" textAnchor="middle" fill="#3FE8A4" fontSize="9">next</text>
-                          <text x={x} y="118" textAnchor="middle" fill="#3FE8A4" fontSize="9">{last.poolRemaining} champs</text>
+                          <circle cx={x} cy="110" r="22" fill="var(--surface-1)" stroke="var(--accent-green)" strokeWidth="1.4" />
+                          <text x={x} y="106" textAnchor="middle" fill="var(--accent-green)" fontSize="9">next</text>
+                          <text x={x} y="118" textAnchor="middle" fill="var(--accent-green)" fontSize="9">{last.poolRemaining} champs</text>
                         </g>
                       );
                     })()}
-                  <text x="20" y="20" fill="#8D96A9" fontSize="10">Fearless mode: {restrictions.mode !== "none" ? `${restrictions.mode} (scope ${restrictions.scope})` : "standard"}</text>
+                  <text x="20" y="20" fill="var(--text-muted)" fontSize="10">Fearless mode: {restrictions.mode !== "none" ? `${restrictions.mode} (scope ${restrictions.scope})` : "standard"}</text>
                 </svg>
               </div>
             ) : (
@@ -341,10 +384,14 @@ export function SeriesLab() {
             actions={
               <div className="flex items-center gap-2">
                 <label htmlFor="cf-add" className="text-[10px] uppercase text-[var(--text-muted)]">Replacement pick</label>
-                <select id="cf-add" value={cfAdd} onChange={(e) => setCfAdd(e.target.value)} className="min-h-[44px] rounded-md border border-[var(--border-subtle)] bg-[var(--surface-2)] px-3 py-2 text-sm">
-                  {["ksante", "rumble", "ornn", "jax", "camille", "vi", "sejuani", "azir", "orianna", "ashe", "jinx", "nautilus", "rakan", "thresh"].map((id) => (
-                    <option key={id} value={id}>{getChampion(id)?.displayName ?? id}</option>
-                  ))}
+                <select id="cf-add" value={cfAddValue} onChange={(e) => setCfAdd(e.target.value)} disabled={cfPool.length === 0} className="min-h-[44px] rounded-md border border-[var(--border-subtle)] bg-[var(--surface-2)] px-3 py-2 text-sm disabled:opacity-50">
+                  {cfPool.length === 0 ? (
+                    <option value="">No pool champions available</option>
+                  ) : (
+                    cfPool.map((id) => (
+                      <option key={id} value={id}>{getChampion(id)?.displayName ?? id}</option>
+                    ))
+                  )}
                 </select>
               </div>
             }
@@ -353,10 +400,10 @@ export function SeriesLab() {
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 {[cf.base, cf.variant].map((v, idx) => (
                   <div key={idx} className={`rounded-xl border p-4 ${idx === 0 ? "border-[var(--border-subtle)] bg-[var(--surface-2)]/60" : "border-[var(--accent-violet)]/50 bg-[var(--accent-violet)]/[0.06]"}`}>
-                    <p className="text-xs font-semibold text-[var(--text-primary)]">{idx === 0 ? "Actual Game 1" : `Counterfactual (${getChampion(cfSource.remove)?.displayName} → ${getChampion(cfAdd)?.displayName})`}</p>
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">{idx === 0 ? `Actual Game ${cfSource.gameNumber}` : `Counterfactual (${getChampion(cfSource.remove)?.displayName} → ${getChampion(cfAddValue)?.displayName})`}</p>
                     <p className="mt-2 flex flex-wrap gap-1.5">
                       {v.picks.map((p) => (
-                        <span key={p} className={`rounded px-2 py-0.5 text-[10px] ${idx === 1 && p === cfAdd ? "bg-[var(--accent-violet)]/25 text-[var(--accent-violet)]" : idx === 1 && p === cfSource.remove ? "hidden" : "bg-[var(--surface-3)] text-[var(--text-secondary)]"}`}>
+                        <span key={p} className={`rounded px-2 py-0.5 text-[10px] ${idx === 1 && p === cfAddValue ? "bg-[var(--accent-violet)]/25 text-[var(--accent-violet)]" : idx === 1 && p === cfSource.remove ? "hidden" : "bg-[var(--surface-3)] text-[var(--text-secondary)]"}`}>
                           {getChampion(p)?.displayName ?? p}
                         </span>
                       ))}
@@ -408,9 +455,11 @@ export function SeriesLab() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <StatTile label="Games drafted" value={`${session.games.filter((g) => g.status === "finalized").length}/${maxGames}`} detail="finalized draft boards" />
             <StatTile label="Fearless locks" value={restrictions?.restrictions.reduce((s, r) => s + Object.values(r.introducedByTeam).flat().length, 0) ?? 0} detail="champions removed from the pool" tone="violet" />
-            <StatTile label="Current pool" value={restrictions?.restrictions[restrictions.restrictions.length - 1]?.poolRemaining ?? 80} detail="champions available next" tone="accent" />
+            <StatTile label="Current pool" value={restrictions?.restrictions[restrictions.restrictions.length - 1]?.poolRemaining ?? session.pool.length} detail="champions available next" tone="accent" />
             <StatTile label="Session version" value={`v${session.stateVersion}`} detail="optimistic-concurrency stamp" />
           </div>
+            </>
+          )}
         </>
       )}
 

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Toaster } from "@/components/ui/toaster";
+import { ThemeProvider } from "@/components/providers/theme-provider";
 import {
   SITE_URL,
   FAQS,
@@ -9,7 +10,7 @@ import "./globals.css";
 
 /* ------------------------------------------------------------------ Viewport */
 export const viewport: Viewport = {
-  themeColor: "#f1f0e9",
+  themeColor: "#080C14",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
@@ -155,14 +156,16 @@ function JsonLd() {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
         <JsonLd />
       </head>
       <body className="antialiased">
-        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[var(--accent-cyan)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--bg-void)]">Skip to content</a>
-        {children}
-        <Toaster />
+        <ThemeProvider>
+          <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[var(--accent-cyan)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--bg-void)]">Skip to content</a>
+          {children}
+          <Toaster />
+        </ThemeProvider>
       </body>
     </html>
   );

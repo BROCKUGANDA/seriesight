@@ -5,7 +5,7 @@
  */
 import { create } from "zustand";
 import { useWorkspaceStore } from "@/store/workspace";
-import { useCoachStore } from "@/store/coach";
+import { useNotificationStore } from "@/store/notifications";
 
 export type AccountKind = "judge" | "coach";
 
@@ -90,7 +90,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       const user = await sessionRequest("GET");
       if (user?.workspaceId !== get().user?.workspaceId) {
         useWorkspaceStore.setState({ activeSession: null, evidenceDrawer: { open: false, evidenceId: null }, toast: null });
-        useCoachStore.setState(useCoachStore.getInitialState());
+        useNotificationStore.setState(useNotificationStore.getInitialState());
       }
       set({ user, hydrated: true });
     }
@@ -101,7 +101,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   signOut: async () => {
     await sessionRequest("POST", { action: "logout" });
     useWorkspaceStore.setState({ activeSession: null, evidenceDrawer: { open: false, evidenceId: null }, toast: null });
-    useCoachStore.setState(useCoachStore.getInitialState());
+    useNotificationStore.setState(useNotificationStore.getInitialState());
     set({ user: null });
   },
   switchWorkspace: async (workspaceId) => {

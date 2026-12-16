@@ -21,7 +21,7 @@ The demo answers opponent tendency and later-game Fearless availability question
 
 **Coach accounts:** use **Have an invitation? Create account** with the operator's invitation code, email, and a password of at least 12 characters. Accounts own separate draft workspaces. Configure `AUTH_INVITE_CODE` privately on the server to enable registration; never publish it in this README. There is no email verification or password-recovery service yet. Judge access remains available without the invitation.
 
-Reproduce locally with Bun 1.x: `bun install --frozen-lockfile`, `bun run db:generate`, `bunx prisma db push`, then `bun run dev`. Open `http://localhost:3000/#/signin`. Run `bun run test`, `bun run typecheck`, `bun run lint`, and `bun run build` separately for cross-platform verification. See [the VPS runbook](docs/VPS_DEPLOY.md) for block-storage deployment and persistent PostgreSQL verification.
+Reproduce locally with Bun 1.x: `bun install --frozen-lockfile`, `bun run db:generate`, `bunx prisma db push`, then `bun run dev`. Open `http://localhost:3000/#/signin`. Run `bun run test`, `bun run typecheck`, `bun run lint`, `bun run build`, and `bun run test:e2e` (Playwright flagship journeys; set `PW_CHANNEL=msedge` to use the local Edge channel) separately for cross-platform verification. See [the VPS runbook](docs/VPS_DEPLOY.md) for block-storage deployment and persistent PostgreSQL verification.
 
 Run `node scripts/judge-smoke.mjs https://seriesight.aiazimara.com` for API checks in a newly issued sandbox. Append `--draft` to create one illustrative BO5 draft and verify legal actions, persistence, and stale-write rejection. The script revokes its session afterwards; it never reads or modifies other workspaces.
 
@@ -47,7 +47,7 @@ Run `node scripts/judge-smoke.mjs https://seriesight.aiazimara.com` for API chec
 - **Fixture dataset** (`src/fixtures/`) — seeded deterministic generator with deliberate coverage gaps that drive honest "unavailable" states.
 - **API layer** — uniform response envelope, Zod validation on mutations, and `DRAFT_STALE_VERSION` (409) optimistic-concurrency checks.
 - **Persistence** — Prisma; SQLite for zero-config demo/dev (`prisma/schema.prisma`) and a PostgreSQL schema path (`prisma/schema.production.prisma`). Database support does not make this demo production-ready.
-- **Tests** — Vitest unit/integration/contract coverage for the draft engine, Fearless modes, analytics, dataset integrity, provider security and API contracts.
+- **Tests** — Vitest unit/integration/contract coverage for the draft engine, Fearless modes, analytics, dataset integrity, provider security and API contracts, plus Playwright browser journeys in `tests/e2e/flagship.spec.ts`.
 - **Design system** — original SVG identity, responsive workspace layouts, reduced-motion support, keyboard focus handling, loading and recovery states.
 - **HTTP hardening** — CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy` on every response (see `next.config.ts`).
 
@@ -71,6 +71,7 @@ Quality gates:
 ```bash
 bun run verify         # generated Prisma client + typecheck + lint + tests + schema validation
 bun run build          # production standalone build
+bun run test:e2e       # Playwright flagship journeys against the standalone server
 ```
 
 ## Production database (PostgreSQL)

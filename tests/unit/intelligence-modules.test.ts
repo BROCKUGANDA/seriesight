@@ -3,9 +3,9 @@ import { createGraph, addNode, addEdge, search, shortestPath, neighbors } from "
 import { findSequences, topSequences } from "@/domain/macro/sequences";
 import { Orchestrator, RETRIEVE_EVIDENCE, type ToolContext } from "@/domain/ai/orchestrator";
 import { linkEvidenceToVod, linksForEvidence, formatTimestamp } from "@/domain/vod/links";
-import { createTree, branch, removeBranch, compareNodes } from "@/domain/simulation/decision-tree";
-import { createGameState } from "@/domain/draft/engine";
+import { snapshotFromSession, replacePickInSnapshot, restrictionsForNextGame } from "@/domain/simulation/decision-tree";
 import { rulesetById } from "@/domain/draft/rulesets";
+import type { DraftSession } from "@/domain/types";
 
 describe("evidence graph", () => {
   it("adds nodes/edges and finds shortest path", () => {
@@ -56,17 +56,42 @@ describe("vod links", () => {
   });
 });
 
-describe("decision tree", () => {
-  it("branches immutably and blocks over-expansion", () => {
+describe("series decision tree helpers", () => {
+  it("clones snapshots immutably and computes next-game restrictions", () => {
     const ruleset = rulesetById("ff-hard-bo5")!;
-    const root = createGameState({ ruleset, blueTeamId: "b", redTeamId: "r", ourSide: "BLUE", priorPicksByTeam: {}, pool: ["c1", "c2"], gameNumber: 1 });
-    const t = createTree(root, { maxBranchesPerNode: 1, maxDepth: 5 });
-    const s2 = createGameState({ ruleset, blueTeamId: "b", redTeamId: "r", ourSide: "BLUE", priorPicksByTeam: {}, pool: ["c1", "c2"], gameNumber: 2 });
-    const b1 = branch(t, t.rootId, "alt", s2);
-    expect(b1).not.toBeNull();
-    const b2 = branch(t, t.rootId, "alt2", s2);
-    expect(b2).toBeNull(); // exceeds maxBranchesPerNode
-    expect(removeBranch(t, t.rootId)).toBe(false); // cannot remove root
-    expect(compareNodes(t.nodes.get(t.rootId)!, b1!).length).toBeGreaterThan(0);
+    const session = {
+      id: "s",
+      ourTeamId: "b",
+      opponentTeamId: "r",
+      pool: ["aatrox", "gwen", "ahri"],
+      rulesetId: ruleset.id,
+      mode: "hard",
+      restrictionsScope: "both",
+      games: [
+        {
+          gameNumber: 1,
+          status: "finalized",
+          blueTeamId: "b",
+          redTeamId: "r",
+          blue: { teamId: "b", picks: [{ championId: "aatrox", playerId: null, role: "TOP" }], bans: [] },
+          red: { teamId: "r", picks: [{ championId: "ahri", playerId: null, role: "MID" }], bans: [] },
+          actions: [],
+        },
+      ],
+    } as unknown as DraftSession;
+    const snapshot = snapshotFromSession(session);
+    const variant = replacePickInSnapshot(snapshot, {
+      gameNumber: 1,
+      removeChampionId: "aatrox",
+      addChampionId: "gwen",
+    });
+    expect(variant.games[0].bluePicks).toContain("gwen");
+    expect(snapshot.games[0].bluePicks).toContain("aatrox");
+    const base = restrictionsForNextGame(snapshot, ruleset);
+    const alt = restrictionsForNextGame(variant, ruleset);
+    expect(base.blue).toContain("aatrox");
+    expect(alt.blue).toContain("gwen");
+    expect(alt.blue).not.toContain("aatrox");
+    expect(alt.red).toContain("gwen");
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api-client";
 
 /**
  * Active workspace role for client-side gating. Server-side services remain
@@ -12,11 +13,10 @@ export function useTenantRole(workspaceId?: string): string | null {
     if (!workspaceId) return;
     let active = true;
     queueMicrotask(() => {
-      void fetch("/api/workspaces", { cache: "no-store" })
-        .then((response) => response.ok ? response.json() : Promise.reject(new Error("Unavailable")))
+      void apiFetch<{ workspaces: { id: string; role: string }[] }>("/api/workspaces")
         .then((result) => {
           if (!active) return;
-          const match = (result.data?.workspaces as { id: string; role: string }[] | undefined)?.find((w) => w.id === workspaceId);
+          const match = result.workspaces?.find((w) => w.id === workspaceId);
           setRole(match?.role ?? null);
         })
         .catch(() => { if (active) setRole(null); });

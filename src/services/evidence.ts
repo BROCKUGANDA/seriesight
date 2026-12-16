@@ -9,22 +9,31 @@ import { ScoutingContext, buildInsights, analyticsDataset, datasetTeams } from "
 import { identityContext } from "@/lib/auth";
 import { createHash } from "node:crypto";
 
-const registries = new Map<string, { fingerprint: string; records: Map<string, EvidenceRecord> }>();
+interface EvidenceScope {
+  fingerprint: string;
+  records: Map<string, EvidenceRecord>;
+  harvested: boolean;
+}
 
-function registry(): Map<string, EvidenceRecord> {
+const registries = new Map<string, EvidenceScope>();
+
+function scope(): EvidenceScope {
   const dataset = analyticsDataset();
   const workspaceId = identityContext.getStore()?.workspaceId ?? "ws-demo";
   const fingerprint = dataset.provider === "fixture" ? dataset.datasetId
     : createHash("sha256").update(JSON.stringify(dataset.historicalSeries)).digest("hex");
-  let scope = registries.get(workspaceId);
-  if (!scope || scope.fingerprint !== fingerprint) {
-    scope = { fingerprint, records: new Map() };
-    registries.set(workspaceId, scope);
+  let current = registries.get(workspaceId);
+  if (!current || current.fingerprint !== fingerprint) {
+    current = { fingerprint, records: new Map(), harvested: false };
+    registries.set(workspaceId, current);
   }
-  return scope.records;
+  return current;
 }
 
-function harvest(): void {
+/** Recompute the canonical contexts once per workspace/dataset fingerprint. */
+function harvest(current: EvidenceScope): void {
+  if (current.harvested) return;
+  current.harvested = true;
   for (const team of datasetTeams()) {
     const ctx = new ScoutingContext(team.id);
     const insights = buildInsights(ctx);
@@ -33,12 +42,13 @@ function harvest(): void {
       if (rec) rec.insightId = insight.id;
     }
     for (const rec of ctx.ledger.all()) {
-      if (!registry().has(rec.id)) registry().set(rec.id, rec);
+      if (!current.records.has(rec.id)) current.records.set(rec.id, rec);
     }
   }
 }
 
 export function registerLedgerRecords(ledger: EvidenceLedger): void {
+  const current = scope();
   const dataset = analyticsDataset();
   for (const rec of ledger.all()) {
     if (rec.provider !== dataset.provider) continue;
@@ -47,24 +57,27 @@ export function registerLedgerRecords(ledger: EvidenceLedger): void {
       rec.ingestedAt = dataset.historicalSeries.map((s) => s.fetchedAt).sort().at(-1)!;
       rec.limitations = [dataset.label, ...dataset.warnings, ...rec.limitations.filter((s) => !/fixture|synthetic/i.test(s))];
     }
-    if (!registry().has(rec.id)) registry().set(rec.id, rec);
+    if (!current.records.has(rec.id)) current.records.set(rec.id, rec);
   }
 }
 
 export function getEvidence(evidenceId: string): EvidenceRecord | null {
-  const found = registry().get(evidenceId);
+  const current = scope();
+  const found = current.records.get(evidenceId);
   if (found) return found;
-  harvest();
-  return registry().get(evidenceId) ?? null;
+  harvest(current);
+  return current.records.get(evidenceId) ?? null;
 }
 
 export function listEvidence(): EvidenceRecord[] {
-  if (registry().size < 10) harvest();
-  return [...registry().values()].sort((a, b) => a.id.localeCompare(b.id));
+  const current = scope();
+  harvest(current);
+  return [...current.records.values()].sort((a, b) => a.id.localeCompare(b.id));
 }
 
 /** The number of distinct evidence records currently resolvable. */
 export function evidenceCount(): number {
-  if (registry().size < 10) harvest();
-  return registry().size;
+  const current = scope();
+  harvest(current);
+  return current.records.size;
 }

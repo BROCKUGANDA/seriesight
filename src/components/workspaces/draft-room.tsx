@@ -631,7 +631,7 @@ export function DraftRoom() {
               Keep the board
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-[var(--accent-coral)] text-[#1c0a0e] hover:bg-[var(--accent-coral)]/90"
+              className="bg-[var(--accent-coral)] text-[var(--bg-void)] hover:bg-[var(--accent-coral)]/90"
               onClick={() => {
                 setResetConfirmOpen(false);
                 mutate((id, v) => apiPost(`/api/draft/sessions/${id}/reset`, { expectedStateVersion: v }), "Board reset — all slots are empty again.");

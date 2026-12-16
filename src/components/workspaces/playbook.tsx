@@ -1,18 +1,33 @@
 "use client";
 
 /**
- * Playbook — the strategy library. Coaches store named game plans with their
- * composition, win condition, key timings and execution steps, then generate
- * a pre-match brief that fuses a strategy with the selected opponent. Data
- * persists locally (coach store) so the whole staff sees the same plans.
+ * Playbook — the strategy library. Strategies persist per workspace through
+ * /api/playbook; the pre-match brief fuses a stored strategy with the selected
+ * opponent.
  */
-import { useMemo, useState } from "react";
-import { Panel, EmptyState, FixtureBadge } from "@/components/common/primitives";
-import { useCoachStore, type Strategy, type StrategyCategory, type StrategyStatus } from "@/store/coach";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ApiClientError, apiFetch, apiPost } from "@/lib/api-client";
+import { Panel, EmptyState, FixtureBadge, ErrorState, SkeletonBlock } from "@/components/common/primitives";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
 import { useHashRoute } from "@/hooks/use-hash-route";
 import { Tilt3D, Reveal, StaggerContainer, RevealItem } from "@/components/fx/motion";
 import { PickGlyph, RiskGlyph } from "@/components/icons/seriesight-icons";
+
+type StrategyCategory = "early-spike" | "scaling" | "flex" | "counter" | "emergency";
+type StrategyStatus = "ready" | "draft" | "retired";
+
+interface Strategy {
+  id: string;
+  name: string;
+  category: StrategyCategory;
+  status: StrategyStatus;
+  comp: string;
+  winCondition: string;
+  keyTimings: string;
+  steps: string[];
+  tags: string[];
+  updatedAt: string;
+}
 
 const CATEGORY_LABEL: Record<StrategyCategory, string> = {
   "early-spike": "Early spike",
@@ -38,56 +53,111 @@ const emptyDraft = {
   tags: "",
 };
 
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof ApiClientError ? error.message : fallback;
+}
+
 export function PlaybookWorkspace() {
-  const strategies = useCoachStore((s) => s.strategies);
-  const addStrategy = useCoachStore((s) => s.addStrategy);
-  const updateStrategy = useCoachStore((s) => s.updateStrategy);
-  const removeStrategy = useCoachStore((s) => s.removeStrategy);
   const pushToast = useWorkspaceStore((s) => s.pushToast);
   const hapticsEnabled = useWorkspaceStore((s) => s.hapticsEnabled);
   const selectedOpponent = useWorkspaceStore((s) => s.selectedOpponent);
   const [, navigate] = useHashRoute();
 
+  const [strategies, setStrategies] = useState<Strategy[] | null>(null);
+  const [error, setError] = useState<ApiClientError | null>(null);
+  const [teams, setTeams] = useState<{ id: string; name: string; shortName: string }[]>([]);
   const [statusFilter, setStatusFilter] = useState<"all" | StrategyStatus>("all");
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState(emptyDraft);
   const [briefFor, setBriefFor] = useState<Strategy | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    setError(null);
+    setStrategies(null);
+    apiFetch<{ strategies: Strategy[] }>("/api/playbook")
+      .then((data) => setStrategies(data.strategies))
+      .catch((e: ApiClientError) => setError(e));
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(load, 0);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  useEffect(() => {
+    apiFetch<{ id: string; name: string; shortName: string }[]>("/api/teams")
+      .then(setTeams)
+      .catch(() => setTeams([]));
+  }, []);
+
+  const rows = strategies ?? [];
+  const opponentLabel = teams.find((team) => team.id === selectedOpponent)?.name ?? selectedOpponent;
 
   const visible = useMemo(
-    () => (statusFilter === "all" ? strategies : strategies.filter((s) => s.status === statusFilter)),
-    [strategies, statusFilter],
+    () => (statusFilter === "all" ? rows : rows.filter((s) => s.status === statusFilter)),
+    [rows, statusFilter],
   );
 
-  const readyCount = strategies.filter((s) => s.status === "ready").length;
+  const readyCount = rows.filter((s) => s.status === "ready").length;
 
-  const submitStrategy = () => {
+  const submitStrategy = async () => {
     if (!draft.name.trim() || !draft.comp.trim()) {
       pushToast("Name the strategy and list its five champion slots before saving.", "warn");
       haptic("invalid", hapticsEnabled);
       return;
     }
-    addStrategy({
-      ...draft,
-      name: draft.name.trim(),
-      comp: draft.comp.trim(),
-      winCondition: draft.winCondition.trim() || "Define the win condition with the staff before match day.",
-      keyTimings: draft.keyTimings.trim() || "Timings TBD in the veto meeting.",
-      steps: draft.steps.split("\n").map((s) => s.trim()).filter(Boolean),
-      tags: draft.tags.split(",").map((s) => s.trim()).filter(Boolean),
-      status: "draft",
-    });
-    setDraft(emptyDraft);
-    setFormOpen(false);
-    haptic("complete", hapticsEnabled);
-    pushToast("Strategy saved to the Playbook as “In development”.", "ok");
+    setBusy(true);
+    try {
+      const created = await apiPost<{ strategy: Strategy }>("/api/playbook", {
+        name: draft.name.trim(),
+        category: draft.category,
+        status: "draft",
+        comp: draft.comp.trim(),
+        winCondition: draft.winCondition.trim(),
+        keyTimings: draft.keyTimings.trim(),
+        steps: draft.steps.split("\n").map((s) => s.trim()).filter(Boolean),
+        tags: draft.tags.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      setStrategies((prev) => [created.strategy, ...(prev ?? [])]);
+      setDraft(emptyDraft);
+      setFormOpen(false);
+      haptic("complete", hapticsEnabled);
+      pushToast("Strategy saved to the Playbook as “In development”.", "ok");
+    } catch (e) {
+      pushToast(errorMessage(e, "Could not save the strategy. Retry the action."), "error");
+      haptic("invalid", hapticsEnabled);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const cycleStatus = (s: Strategy) => {
+  const cycleStatus = async (s: Strategy) => {
     const next: StrategyStatus = s.status === "ready" ? "retired" : s.status === "draft" ? "ready" : "draft";
-    updateStrategy(s.id, { status: next });
-    haptic("pick", hapticsEnabled);
-    pushToast(`“${s.name}” is now ${STATUS_STYLE[next].label.toLowerCase()}.`, "ok");
+    try {
+      const updated = await apiFetch<{ strategy: Strategy }>(`/api/playbook/${s.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: next }),
+      });
+      setStrategies((prev) => (prev ?? []).map((row) => (row.id === s.id ? updated.strategy : row)));
+      haptic("pick", hapticsEnabled);
+      pushToast(`“${s.name}” is now ${STATUS_STYLE[next].label.toLowerCase()}.`, "ok");
+    } catch (e) {
+      pushToast(errorMessage(e, "Could not update the strategy status."), "error");
+    }
+  };
+
+  const removeStrategy = async (s: Strategy) => {
+    try {
+      await apiFetch<{ removed: boolean }>(`/api/playbook/${s.id}`, { method: "DELETE" });
+      setStrategies((prev) => (prev ?? []).filter((row) => row.id !== s.id));
+      setConfirmRemove(null);
+      haptic("invalid", hapticsEnabled);
+      pushToast(`“${s.name}” removed from the Playbook.`, "warn");
+    } catch (e) {
+      pushToast(errorMessage(e, "Could not delete the strategy."), "error");
+    }
   };
 
   return (
@@ -114,7 +184,7 @@ export function PlaybookWorkspace() {
                 setFormOpen((v) => !v);
                 haptic("pick", hapticsEnabled);
               }}
-              className="signal-gradient sheen press-fx flex min-h-[44px] items-center gap-2 rounded-lg px-4 text-[13px] font-bold text-[#0e1405]"
+              className="signal-gradient sheen press-fx flex min-h-[44px] items-center gap-2 rounded-lg px-4 text-[13px] font-bold text-[var(--bg-void)]"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
@@ -127,10 +197,10 @@ export function PlaybookWorkspace() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Strategies stored" value={strategies.length} />
+        <Stat label="Strategies stored" value={rows.length} />
         <Stat label="Match-ready" value={readyCount} accent />
-        <Stat label="In development" value={strategies.filter((s) => s.status === "draft").length} />
-        <Stat label="Retired" value={strategies.filter((s) => s.status === "retired").length} />
+        <Stat label="In development" value={rows.filter((s) => s.status === "draft").length} />
+        <Stat label="Retired" value={rows.filter((s) => s.status === "retired").length} />
       </div>
 
       {/* Filter row */}
@@ -186,8 +256,8 @@ export function PlaybookWorkspace() {
             </Field>
           </div>
           <div className="mt-5 flex items-center gap-3">
-            <button type="button" onClick={submitStrategy} className="signal-gradient press-fx min-h-[44px] rounded-lg px-5 text-[13px] font-bold text-[#0e1405]">
-              Save strategy
+            <button type="button" onClick={() => void submitStrategy()} disabled={busy} className="signal-gradient press-fx min-h-[44px] rounded-lg px-5 text-[13px] font-bold text-[var(--bg-void)] disabled:opacity-50">
+              {busy ? "Saving…" : "Save strategy"}
             </button>
             <button type="button" onClick={() => setFormOpen(false)} className="press-fx min-h-[44px] rounded-lg border border-[var(--border-subtle)] px-4 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
               Cancel
@@ -197,10 +267,20 @@ export function PlaybookWorkspace() {
       )}
 
       {/* Strategy cards */}
-      {visible.length === 0 ? (
+      {error ? (
+        <ErrorState code={error.code} message={error.message} recovery={error.recovery} retryable={error.retryable} onRetry={load} />
+      ) : strategies === null ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {Array.from({ length: 4 }).map((_, i) => <SkeletonBlock key={i} className="h-52" />)}
+        </div>
+      ) : visible.length === 0 ? (
         <EmptyState
-          title="No strategies in this view"
-          message="Create your first game plan with the New strategy button — or switch the filter back to All plans."
+          title={rows.length === 0 ? "No strategies yet" : "No strategies in this view"}
+          message={
+            rows.length === 0
+              ? "Create your first game plan with the New strategy button. Strategies persist for this workspace."
+              : "Switch the filter back to All plans or create a new strategy in this status."
+          }
           action={
             <button type="button" onClick={() => setFormOpen(true)} className="min-h-[40px] rounded-lg border border-[var(--border-active)] bg-[var(--surface-2)] px-4 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-cyan)]">
               New strategy
@@ -223,7 +303,7 @@ export function PlaybookWorkspace() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => cycleStatus(s)}
+                        onClick={() => void cycleStatus(s)}
                         title="Advance status: draft → match-ready → retired"
                         className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider press-fx ${st.cls}`}
                       >
@@ -234,11 +314,11 @@ export function PlaybookWorkspace() {
                     <p className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 px-3 py-2 font-mono text-[12px] text-[var(--text-secondary)]">
                       {s.comp}
                     </p>
-                    <p className="mt-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">{s.winCondition}</p>
+                    <p className="mt-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">{s.winCondition || "Win condition not recorded."}</p>
 
                     <p className="mt-3 flex items-center gap-1.5 text-[12px] text-[var(--accent-cyan)]">
                       <PickGlyph size={13} />
-                      {s.keyTimings}
+                      {s.keyTimings || "Timings not recorded."}
                     </p>
 
                     <ol className="mt-3 space-y-1.5">
@@ -271,12 +351,7 @@ export function PlaybookWorkspace() {
                         <span className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => {
-                              removeStrategy(s.id);
-                              setConfirmRemove(null);
-                              haptic("invalid", hapticsEnabled);
-                              pushToast(`“${s.name}” removed from the Playbook.`, "warn");
-                            }}
+                            onClick={() => void removeStrategy(s)}
                             className="press-fx min-h-[38px] rounded-lg border border-[var(--accent-coral)]/60 bg-[var(--accent-coral)]/10 px-3 text-[12px] font-semibold text-[var(--accent-coral)]"
                           >
                             Confirm delete
@@ -305,7 +380,7 @@ export function PlaybookWorkspace() {
       )}
 
       {/* Pre-match brief modal */}
-      {briefFor && <BriefModal strategy={briefFor} opponent={selectedOpponent} onClose={() => setBriefFor(null)} onScout={() => navigate("scouting")} />}
+      {briefFor && <BriefModal strategy={briefFor} opponent={opponentLabel} onClose={() => setBriefFor(null)} onScout={() => navigate("scouting")} />}
     </div>
   );
 }
@@ -347,11 +422,11 @@ function BriefModal({
             </div>
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
               <dt className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Key timings</dt>
-              <dd className="mt-1 text-[12px] text-[var(--accent-cyan)]">{strategy.keyTimings}</dd>
+              <dd className="mt-1 text-[12px] text-[var(--accent-cyan)]">{strategy.keyTimings || "—"}</dd>
             </div>
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3 sm:col-span-2">
               <dt className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Win condition</dt>
-              <dd className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">{strategy.winCondition}</dd>
+              <dd className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">{strategy.winCondition || "—"}</dd>
             </div>
           </dl>
 
@@ -371,7 +446,7 @@ function BriefModal({
           </div>
 
           <div className="mt-5 flex flex-wrap gap-3">
-            <button type="button" onClick={() => window.print()} className="signal-gradient press-fx min-h-[44px] rounded-lg px-5 text-[13px] font-bold text-[#0e1405]">
+            <button type="button" onClick={() => window.print()} className="signal-gradient press-fx min-h-[44px] rounded-lg px-5 text-[13px] font-bold text-[var(--bg-void)]">
               Print brief
             </button>
             <button type="button" onClick={onScout} className="press-fx min-h-[44px] rounded-lg border border-[var(--border-active)] bg-[var(--surface-2)] px-4 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-cyan)]">

@@ -246,7 +246,7 @@ export function CheckoutDialog({ open, onOpenChange, planId }: Props) {
               type="button"
               disabled={!activeQuote}
               onClick={openIntent}
-              className="signal-gradient press-fx min-h-[48px] w-full rounded-xl text-[14px] font-bold text-[#0e1405] transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="signal-gradient press-fx min-h-[48px] w-full rounded-xl text-[14px] font-bold text-[var(--bg-void)] transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               Lock quote & open checkout intent
             </button>
@@ -349,7 +349,7 @@ export function CheckoutDialog({ open, onOpenChange, planId }: Props) {
           <div className="space-y-4 text-center">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[var(--accent-green)]/50 bg-[var(--accent-green)]/10">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M5 13l4 4L19 7" stroke="#3FE8A4" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M5 13l4 4L19 7" stroke="var(--accent-green)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
             <div>
@@ -381,7 +381,7 @@ export function CheckoutDialog({ open, onOpenChange, planId }: Props) {
             <button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="signal-gradient min-h-[44px] w-full rounded-lg px-5 text-sm font-semibold text-[#0e1405] transition-opacity hover:opacity-90"
+              className="signal-gradient min-h-[44px] w-full rounded-lg px-5 text-sm font-semibold text-[var(--bg-void)] transition-opacity hover:opacity-90"
             >
               Back to the workspace
             </button>

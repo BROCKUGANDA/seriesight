@@ -151,7 +151,7 @@ export function SignInScreen() {
             <label className="block text-sm">Email<input name="email" type="email" required maxLength={254} autoComplete="username" className="mt-1 w-full rounded border p-2" /></label>
             <label className="block text-sm">Password<input name="password" type="password" required minLength={register ? 12 : 1} maxLength={128} autoComplete={register ? "new-password" : "current-password"} className="mt-1 w-full rounded border p-2" /></label>
             {register && <label className="block text-sm">Coach invitation code<input name="inviteCode" type="password" required maxLength={256} autoComplete="off" className="mt-1 w-full rounded border p-2" /></label>}
-            <button type="submit" disabled={busy} className="signal-gradient min-h-11 w-full rounded-xl px-4 font-bold text-[#0e1405] disabled:opacity-50">{busy ? "Please wait…" : register ? "Create private workspace" : "Sign in"}</button>
+            <button type="submit" disabled={busy} className="signal-gradient min-h-11 w-full rounded-xl px-4 font-bold text-[var(--bg-void)] disabled:opacity-50">{busy ? "Please wait…" : register ? "Create private workspace" : "Sign in"}</button>
           </form>
           <button type="button" disabled={busy} onClick={() => setRegister(!register)} className="my-3 text-sm text-[var(--accent-cyan)] hover:underline">{register ? "Already have an account? Sign in" : "Have an invitation? Create account"}</button>
 
@@ -185,7 +185,7 @@ export function SignInScreen() {
               type="button"
               onClick={onJudge}
               disabled={busy}
-              className="signal-gradient sheen press-fx flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl px-4 text-[15px] font-bold text-[#0e1405] shadow-lg transition-opacity hover:opacity-95"
+              className="signal-gradient sheen press-fx flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl px-4 text-[15px] font-bold text-[var(--bg-void)] shadow-lg transition-opacity hover:opacity-95"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M13 2 4.5 13.5H11l-1 8.5L19.5 10H13l0-8Z" fill="currentColor" />

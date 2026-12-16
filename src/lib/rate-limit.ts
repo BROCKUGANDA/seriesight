@@ -30,7 +30,7 @@ export function trustedClientAddress(req: NextRequest): string {
 }
 
 export interface RateLimitPolicy {
-  scope: "public-leads" | "auth" | "api";
+  scope: "public-leads" | "auth" | "analysis" | "api";
   limit: number;
 }
 
@@ -40,6 +40,9 @@ export function rateLimitPolicy(pathname: string): RateLimitPolicy {
   }
   if (pathname.startsWith("/api/auth/")) {
     return { scope: "auth", limit: positiveInt(process.env.AUTH_RATE_LIMIT_PER_MIN, 60) };
+  }
+  if (pathname.startsWith("/api/ai/") || pathname.startsWith("/api/reports")) {
+    return { scope: "analysis", limit: positiveInt(process.env.ANALYSIS_RATE_LIMIT_PER_MIN, 30) };
   }
   const productionDefault = 600;
   return {

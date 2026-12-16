@@ -220,10 +220,8 @@ export function IntegrationHub() {
     const secret = data?.inbound.secret;
     const headers: Record<string, string> = { "content-type": "application/json" };
     if (secret) headers["x-seriesight-signature"] = await signWebhookPayload(secret, body);
-    const res = await fetch("/api/integration/ingest/scrim.result.recorded", { method: "POST", headers, body, cache: "no-store" });
-    const json = (await res.json()) as { success: boolean; data?: { eventId: string; verified: boolean }; error?: { message: string } };
-    if (!json.success) throw new ApiClientError({ code: "WEBHOOK_SIGNATURE_INVALID", message: json.error?.message ?? "Inbound webhook rejected.", retryable: false, recovery: "Check the shared inbound secret." });
-    return `Inbound scrim webhook accepted — verified: ${json.data?.verified ? "yes" : "no"}, event ${json.data?.eventId.slice(0, 8)}… dispatched to consumers and sinks.`;
+    const json = await apiFetch<{ eventId: string; verified: boolean }>("/api/integration/ingest/scrim.result.recorded", { method: "POST", headers, body });
+    return `Inbound scrim webhook accepted — verified: ${json.verified ? "yes" : "no"}, event ${json.eventId.slice(0, 8)}… dispatched to consumers and sinks.`;
   });
 
   const replayEvent = (eventId: string) => runAction(`replay:${eventId}`, async () => {

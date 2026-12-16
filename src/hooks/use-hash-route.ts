@@ -1,61 +1,33 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import {
+  ALL_ROUTES,
+  MARKETING_ROUTES as MARKETING_IDS,
+  PUBLIC_ROUTES as PUBLIC_IDS,
+  type WorkspaceRoute,
+} from "@/lib/workspace-routes";
 
-export type WorkspaceRoute =
-  | "home"
-  | "dashboard"
-  | "scouting"
-  | "macro"
-  | "draft"
-  | "series-lab"
-  | "evidence"
-  | "data-sources"
-  | "integration"
-  | "playbook"
-  | "players"
-  | "vod"
-  | "practice"
-  | "settings"
-  | "signin"
-  | "pricing"
-  | "terms"
-  | "privacy";
+export type { WorkspaceRoute };
 
-export const ROUTES: WorkspaceRoute[] = [
-  "home",
-  "dashboard",
-  "scouting",
-  "macro",
-  "draft",
-  "series-lab",
-  "evidence",
-  "data-sources",
-  "integration",
-  "playbook",
-  "players",
-  "vod",
-  "practice",
-  "settings",
-  "signin",
-  "pricing",
-  "terms",
-  "privacy",
-];
+/** Every navigable hash route (workspace + marketing/legal + sign-in). */
+export const ROUTES: readonly WorkspaceRoute[] = ALL_ROUTES;
 
 /** Commercial (marketing/legal) destinations rendered outside the app shell. */
-export const MARKETING_ROUTES: WorkspaceRoute[] = ["home", "pricing", "terms", "privacy"];
+export const MARKETING_ROUTES: readonly WorkspaceRoute[] = MARKETING_IDS;
 
 /** The sign-in gateway is public but rendered outside the marketing chrome. */
-export const PUBLIC_ROUTES: WorkspaceRoute[] = [...MARKETING_ROUTES, "signin"];
+export const PUBLIC_ROUTES: readonly WorkspaceRoute[] = PUBLIC_IDS;
 
 export function isMarketingRoute(route: WorkspaceRoute): boolean {
   return MARKETING_ROUTES.includes(route);
 }
 
+const ROUTE_LOOKUP = new Set<string>(ALL_ROUTES);
+
 export function routeFromHash(hash: string): WorkspaceRoute {
   const base = hash.replace(/^#\/?/, "").split(/[/?]/, 1)[0];
-  return (ROUTES.includes(base as WorkspaceRoute) ? base : "home") as WorkspaceRoute;
+  return (ROUTE_LOOKUP.has(base) ? base : "home") as WorkspaceRoute;
 }
 
 function currentRoute(): WorkspaceRoute {

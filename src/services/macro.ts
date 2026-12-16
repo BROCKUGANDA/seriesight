@@ -6,6 +6,7 @@ import type { Game, MetricStat } from "@/domain/types";
 import { ScoutingContext, analyticsDataset, datasetTeams, type ScoutingFilters } from "@/domain/analytics/scouting-context";
 import { DEFAULT_INTERVALS } from "@/domain/analytics/macro";
 import { ERRORS } from "@/domain/errors";
+import { STANDARD_PATTERNS, topSequences, type SequenceMatch } from "@/domain/macro/sequences";
 
 export interface MacroModule {
   id: string;
@@ -29,6 +30,7 @@ export interface MacroAnalysis {
   excludedGames: string[];
   modules: MacroModule[];
   intervals: { label: string; dragons: number; heralds: number; barons: number; turrets: number; kills: number; gamesContributing: number }[];
+  sequences: SequenceMatch[];
   timeline: {
     gameId: string;
     gameNumber: number;
@@ -62,6 +64,13 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
   const games = ctx.eligibleGames;
   const patchDist = ctx.summary.patchDistribution;
   const excluded = ctx.draftGames.filter((g) => !g.coverage.objectives).map((g) => g.id);
+  const timeline = toTimeline(games);
+  const teamEvents = timeline.flatMap((game) =>
+    game.events
+      .filter((event) => event.teamId === teamId)
+      .map((event) => ({ gameId: game.gameId, type: event.type, at: event.timestampSec * 1000 })),
+  );
+  const sequences = topSequences(teamEvents, STANDARD_PATTERNS, 2);
 
   const modules: MacroModule[] = [
     {
@@ -147,7 +156,8 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
     excludedGames: excluded,
     modules,
     intervals: m.intervals,
-    timeline: toTimeline(games),
+    sequences,
+    timeline,
     evidenceCount: ctx.ledger.size(),
   };
 }

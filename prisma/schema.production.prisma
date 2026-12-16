@@ -8,7 +8,7 @@
 // after generating an initial migration with `bun run db:migrate:init:pg`.
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   // The build stage is Debian-based (oven/bun:1); the runner is Alpine (musl).
   // Generate both engines so the standalone bundle can start on either.
   binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
@@ -20,16 +20,16 @@ datasource db {
 }
 
 model AuthUserRecord {
-  id           String   @id @default(uuid())
-  email          String    @unique
-  name           String
-  passwordHash   String
-  workspaceId    String    @unique @default(uuid())
+  id              String    @id @default(uuid())
+  email           String    @unique
+  name            String
+  passwordHash    String
+  workspaceId     String    @unique @default(uuid())
   emailVerifiedAt DateTime?
-  createdAt      DateTime  @default(now())
+  createdAt       DateTime  @default(now())
 
-  organizations OrganizationRecord[]          @relation("OrganizationOwner")
-  memberships   OrganizationMemberRecord[]    @relation("MemberUser")
+  organizations OrganizationRecord[]           @relation("OrganizationOwner")
+  memberships   OrganizationMemberRecord[]     @relation("MemberUser")
   invitations   OrganizationInvitationRecord[] @relation("InvitationSender")
 }
 
@@ -64,7 +64,7 @@ model OrganizationRecord {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  owner       AuthUserRecord               @relation("OrganizationOwner", fields: [ownerUserId], references: [id])
+  owner       AuthUserRecord                 @relation("OrganizationOwner", fields: [ownerUserId], references: [id])
   members     OrganizationMemberRecord[]
   invitations OrganizationInvitationRecord[]
   workspaces  WorkspaceRecord[]
@@ -102,13 +102,13 @@ model OrganizationInvitationRecord {
 }
 
 model AuthVerificationRecord {
-  id        String    @id @default(uuid())
-  userId    String
-  purpose   String
-  tokenHash String    @unique
-  expiresAt DateTime
+  id         String    @id @default(uuid())
+  userId     String
+  purpose    String
+  tokenHash  String    @unique
+  expiresAt  DateTime
   consumedAt DateTime?
-  createdAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
 
   @@index([userId, purpose])
 }
@@ -127,26 +127,27 @@ model WorkspaceRecord {
 }
 
 model DraftSessionRecord {
-  id                 String   @id @default(uuid())
-  workspaceId        String   @default("ws-demo")
-  ourTeamId          String
-  opponentTeamId     String
-  format             String
-  rulesetId          String
-  mode               String
-  restrictionsScope  String
-  tournamentId       String?
-  patch              String
-  ourSide            String   @default("BLUE")
-  poolJson           String   @default("[]")
-  currentGame        Int      @default(1)
-  status             String   @default("active")
-  stateVersion       Int      @default(1)
-  gamesJson          String   @default("[]")
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                String   @id @default(uuid())
+  workspaceId       String   @default("ws-demo")
+  ourTeamId         String
+  opponentTeamId    String
+  format            String
+  rulesetId         String
+  mode              String
+  restrictionsScope String
+  tournamentId      String?
+  patch             String
+  ourSide           String   @default("BLUE")
+  poolJson          String   @default("[]")
+  currentGame       Int      @default(1)
+  status            String   @default("active")
+  stateVersion      Int      @default(1)
+  gamesJson         String   @default("[]")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  actions            DraftActionRecord[]
+  actions   DraftActionRecord[]
+  scenarios SeriesScenarioRecord[]
 
   @@index([workspaceId, status])
   @@index([opponentTeamId])
@@ -167,54 +168,54 @@ model DraftActionRecord {
   priorStateVersion Int
   createdAt         DateTime @default(now())
 
-  session           DraftSessionRecord @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session DraftSessionRecord @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, gameNumber, order])
 }
 
 model IngestionJobRecord {
-  id            String    @id @default(uuid())
-  provider      String
-  jobType       String
-  status        String
-  stage         String
-  attempts      Int       @default(0)
-  seriesCount   Int       @default(0)
-  gameCount     Int       @default(0)
-  lastError     String?
-  createdAt     DateTime  @default(now())
-  completedAt   DateTime?
+  id          String    @id @default(uuid())
+  provider    String
+  jobType     String
+  status      String
+  stage       String
+  attempts    Int       @default(0)
+  seriesCount Int       @default(0)
+  gameCount   Int       @default(0)
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
 
   @@index([status, createdAt])
 }
 
 model DataSourceConnectionRecord {
-  provider                 String    @id
-  status                   String
-  label                    String
-  lastVerifiedAt           DateTime?
-  lastSuccessfulRequestAt  DateTime?
-  lastImportAttemptAt      DateTime?
-  authorizedEndpointsJson  String    @default("[]")
-  rateLimitRemaining       Int?
-  parsedSeriesCount        Int       @default(0)
-  failedImportCount        Int       @default(0)
-  metadataJson             String    @default("{}")
-  updatedAt                DateTime  @updatedAt
+  provider                String    @id
+  status                  String
+  label                   String
+  lastVerifiedAt          DateTime?
+  lastSuccessfulRequestAt DateTime?
+  lastImportAttemptAt     DateTime?
+  authorizedEndpointsJson String    @default("[]")
+  rateLimitRemaining      Int?
+  parsedSeriesCount       Int       @default(0)
+  failedImportCount       Int       @default(0)
+  metadataJson            String    @default("{}")
+  updatedAt               DateTime  @updatedAt
 }
 
 // Commercial layer: trial & demo requests captured from the public site.
 model LeadRecord {
-  id          String   @id @default(uuid())
-  name        String
-  email       String
+  id           String   @id @default(uuid())
+  name         String
+  email        String
   organization String
-  role        String
-  plan        String   @default("coach")
-  message     String?
-  source      String   @default("website-trial")
-  status      String   @default("new")
-  createdAt   DateTime @default(now())
+  role         String
+  plan         String   @default("coach")
+  message      String?
+  source       String   @default("website-trial")
+  status       String   @default("new")
+  createdAt    DateTime @default(now())
 
   @@index([status, createdAt])
   @@index([email])
@@ -300,11 +301,11 @@ model IntegrationNotificationRecord {
   id          String   @id @default(uuid())
   workspaceId String   @default("global")
   topic       String
-  severity  String   @default("info") // info | success | warning | error
-  title     String
-  body      String
-  read      Boolean  @default(false)
-  createdAt DateTime @default(now())
+  severity    String   @default("info") // info | success | warning | error
+  title       String
+  body        String
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
 
   @@index([read, createdAt])
   @@index([workspaceId, read, createdAt])
@@ -362,4 +363,182 @@ model BillingReversalRecord {
   payment BillingPaymentRecord @relation(fields: [paymentId], references: [id], onDelete: Cascade)
 
   @@index([paymentId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Workspace-scoped coaching artifacts: roster, playbook, practice, self-scout,
+// VOD reviews/annotations, reports, watchlists and immutable series scenarios.
+// Every row is filtered by workspaceId on read and write.
+// ─────────────────────────────────────────────────────────────────────────
+
+model PlayerRecord {
+  id            String   @id @default(uuid())
+  workspaceId   String
+  playerKey     String
+  handle        String
+  role          String
+  form          Int?
+  confidence    Int?
+  availability  String   @default("available")
+  championsJson String   @default("[]")
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  objectives CoachingObjectiveRecord[]
+
+  @@unique([workspaceId, playerKey])
+  @@index([workspaceId, role])
+}
+
+model CoachingObjectiveRecord {
+  id          String    @id @default(uuid())
+  workspaceId String
+  playerId    String?
+  title       String
+  owner       String    @default("Coach")
+  status      String    @default("open")
+  target      String    @default("")
+  dueDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  player PlayerRecord? @relation(fields: [playerId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, status])
+}
+
+model PlaybookStrategyRecord {
+  id              String   @id @default(uuid())
+  workspaceId     String
+  name            String
+  category        String
+  status          String   @default("draft")
+  comp            String
+  winCondition    String   @default("")
+  keyTimings      String   @default("")
+  stepsJson       String   @default("[]")
+  tagsJson        String   @default("[]")
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([workspaceId, status])
+}
+
+model PracticeSessionRecord {
+  id          String   @id @default(uuid())
+  workspaceId String
+  kind        String
+  date        String
+  time        String
+  opponent    String   @default("")
+  focus       String   @default("")
+  status      String   @default("scheduled")
+  result      String?
+  notes       String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId, date])
+}
+
+model SelfScoutGameRecord {
+  id          String   @id @default(uuid())
+  workspaceId String
+  date        String
+  source      String
+  opponent    String   @default("")
+  result      String?
+  notes       String   @default("")
+  picksJson   String   @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId, date])
+}
+
+model VodReviewRecord {
+  id              String   @id @default(uuid())
+  workspaceId     String
+  title           String
+  videoRef        String
+  sourceType      String   @default("url")
+  gameContext     String   @default("")
+  status          String   @default("open")
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  annotations VodAnnotationRecord[]
+
+  @@index([workspaceId, createdAt])
+}
+
+model VodAnnotationRecord {
+  id          String   @id @default(uuid())
+  workspaceId String
+  reviewId    String
+  timestampMs Int
+  category    String
+  content     String
+  evidenceId  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  review VodReviewRecord @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId, timestampMs])
+  @@index([workspaceId])
+}
+
+model ScoutingReportRecord {
+  id              String   @id @default(uuid())
+  workspaceId     String
+  type            String
+  title           String
+  subjectId       String?
+  status          String   @default("draft")
+  version         Int      @default(1)
+  contentJson     String
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([workspaceId, createdAt])
+}
+
+model WorkspaceWatchlistRecord {
+  id          String   @id @default(uuid())
+  workspaceId String
+  teamId      String
+  label       String
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, teamId])
+  @@index([workspaceId])
+}
+
+model SeriesScenarioRecord {
+  id                String   @id @default(uuid())
+  workspaceId       String
+  sessionId         String
+  parentId          String?
+  name              String
+  gameNumber        Int
+  rulesetId         String
+  rulesetMode       String
+  rulesetScope      String
+  snapshotJson      String
+  restrictionsJson  String
+  remainingPoolJson String
+  createdByUserId   String?
+  createdAt         DateTime @default(now())
+
+  session  DraftSessionRecord     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  parent   SeriesScenarioRecord?  @relation("ScenarioBranch", fields: [parentId], references: [id], onDelete: Cascade)
+  children SeriesScenarioRecord[] @relation("ScenarioBranch")
+
+  @@index([sessionId])
+  @@index([workspaceId, sessionId])
 }

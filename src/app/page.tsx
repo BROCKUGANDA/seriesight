@@ -9,31 +9,7 @@
  */
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/shell/app-shell";
-import { CommandCenter } from "@/components/workspaces/command-center";
-import { OpponentIntelligence } from "@/components/workspaces/scouting";
-import { MacroAtlas } from "@/components/workspaces/macro-atlas";
-import { DraftRoom } from "@/components/workspaces/draft-room";
-import { SeriesLab } from "@/components/workspaces/series-lab";
-import { EvidenceLedger } from "@/components/workspaces/evidence-ledger";
-import { DataSources } from "@/components/workspaces/data-sources";
-import { IntegrationHub } from "@/components/workspaces/integration-hub";
-import { Settings } from "@/components/workspaces/settings";
-import { PlaybookWorkspace } from "@/components/workspaces/playbook";
-import { PlayerHub } from "@/components/workspaces/player-hub";
-import { VodReview } from "@/components/workspaces/vod-review";
-import { PracticePlanner } from "@/components/workspaces/practice-planner";
-import { RiskRadar } from "@/components/workspaces/risk-radar";
-import { SelfScout } from "@/components/workspaces/self-scout";
-import { AiAnalyst } from "@/components/workspaces/ai-analyst";
-import { Collaboration } from "@/components/workspaces/collaboration";
-import { ReportStudio } from "@/components/workspaces/report-studio";
-import { EvidenceGraphView } from "@/components/workspaces/evidence-graph";
-import { SeriesDecisionTree } from "@/components/workspaces/series-decision-tree";
-import { Counterfactual } from "@/components/workspaces/counterfactual";
-import { Retention } from "@/components/workspaces/retention";
-import { VodLinks } from "@/components/workspaces/vod-links";
-import { VodStudio } from "@/components/workspaces/vod-studio";
-import { MacroAtlas2 } from "@/components/workspaces/macro-atlas-2";
+import { WorkspaceView } from "@/components/shell/workspace-views";
 import { LandingPage } from "@/components/marketing/landing";
 import { PricingPage } from "@/components/marketing/pricing";
 import { LegalPage } from "@/components/marketing/legal";
@@ -42,62 +18,9 @@ import { useAuthStore } from "@/store/auth";
 import { useHashRoute, isMarketingRoute, PUBLIC_ROUTES } from "@/hooks/use-hash-route";
 import { PageTransition } from "@/components/fx/motion";
 import { ApertureLoader, SignalSweep } from "@/components/loading/loaders";
+import type { WorkspaceRoute, WorkspaceRouteId } from "@/lib/workspace-routes";
 
-function WorkspaceView({ route }: { route: string }) {
-  switch (route) {
-    case "scouting":
-      return <OpponentIntelligence />;
-    case "macro":
-      return <MacroAtlas />;
-    case "macro-2":
-      return <MacroAtlas2 />;
-    case "draft":
-      return <DraftRoom />;
-    case "series-lab":
-      return <SeriesLab />;
-    case "evidence":
-      return <EvidenceLedger />;
-    case "data-sources":
-      return <DataSources />;
-    case "integration":
-      return <IntegrationHub />;
-    case "playbook":
-      return <PlaybookWorkspace />;
-    case "players":
-      return <PlayerHub />;
-    case "vod":
-      return <VodReview />;
-    case "practice":
-      return <PracticePlanner />;
-    case "risk-radar":
-      return <RiskRadar />;
-    case "self-scout":
-      return <SelfScout />;
-    case "ai-analyst":
-      return <AiAnalyst />;
-    case "collaboration":
-      return <Collaboration />;
-    case "reports":
-      return <ReportStudio />;
-    case "evidence-graph":
-      return <EvidenceGraphView />;
-    case "series-tree":
-      return <SeriesDecisionTree />;
-    case "counterfactual":
-      return <Counterfactual />;
-    case "retention":
-      return <Retention />;
-    case "vod-links":
-      return <VodLinks />;
-    case "vod-studio":
-      return <VodStudio />;
-    case "settings":
-    default:
-      return <CommandCenter />;
-  }
-}
-
-function MarketingView({ route }: { route: string }) {
+function MarketingView({ route }: { route: WorkspaceRoute }) {
   switch (route) {
     case "pricing":
       return <PricingPage />;
@@ -140,7 +63,7 @@ export default function SeriesightApp() {
   }
 
   // Public destinations: marketing pages + the sign-in gateway.
-  if (PUBLIC_ROUTES.includes(route as never)) {
+  if (PUBLIC_ROUTES.includes(route)) {
     if (isMarketingRoute(route)) return <MarketingView route={route} />;
     return <SignInScreen />;
   }
@@ -153,7 +76,7 @@ export default function SeriesightApp() {
   return (
     <AppShell>
       <PageTransition routeKey={route}>
-        <WorkspaceView route={route} />
+        <WorkspaceView route={route as WorkspaceRouteId} />
       </PageTransition>
     </AppShell>
   );

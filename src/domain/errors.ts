@@ -47,6 +47,9 @@ export type ErrorCode =
   | "DRAFT_SESSION_COMPLETED"
   | "DRAFT_STALE_VERSION"
   | "DRAFT_ILLEGAL_UNDO"
+  | "SCENARIO_LIMIT_REACHED"
+  | "SCENARIO_INVALID_TRANSITION"
+  | "SCENARIO_ROOT_IMMUTABLE"
   // Interface / general
   | "VALIDATION_ERROR"
   | "NOT_FOUND"
@@ -190,6 +193,29 @@ export const ERRORS = {
       message: `Undo is not available: ${reason}`,
       retryable: false,
       recovery: "Undo requires at least one applied action that is not finalized.",
+    }),
+  scenarioLimit: (detail: string) =>
+    new AppError({
+      code: "SCENARIO_LIMIT_REACHED",
+      message: `The decision tree limit was reached: ${detail}`,
+      retryable: false,
+      recovery: "Compare existing branches or remove a non-root branch before adding another.",
+      details: { detail },
+    }),
+  scenarioInvalidTransition: (message: string, details?: Record<string, unknown>) =>
+    new AppError({
+      code: "SCENARIO_INVALID_TRANSITION",
+      message,
+      retryable: false,
+      recovery: "Finalize a complete game and choose a legal champion replacement.",
+      details: details ?? {},
+    }),
+  scenarioRootImmutable: () =>
+    new AppError({
+      code: "SCENARIO_ROOT_IMMUTABLE",
+      message: "The root scenario cannot be deleted.",
+      retryable: false,
+      recovery: "Delete a non-root branch instead.",
     }),
   webhookSignatureInvalid: () =>
     new AppError({

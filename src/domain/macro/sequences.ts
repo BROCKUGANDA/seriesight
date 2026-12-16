@@ -15,6 +15,16 @@ export interface SequenceMatch {
   gameIds: string[];
 }
 
+/** Documented candidate event patterns (correlation only — never causation). */
+export const STANDARD_PATTERNS: string[][] = [
+  ["kill", "turret"],
+  ["dragon", "baron"],
+  ["kill", "dragon"],
+  ["herald", "turret"],
+  ["dragon", "dragon"],
+  ["baron", "turret"],
+];
+
 export function findSequences(events: MacroEvent[], pattern: string[], minOccurrences = 2): SequenceMatch {
   const byGame = new Map<string, MacroEvent[]>();
   for (const e of events) {

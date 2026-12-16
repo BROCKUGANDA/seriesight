@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError, apiFetch } from "@/lib/api-client";
+import { useWorkspaceStore } from "@/store/workspace";
 import { Panel, StatTile, ConfidenceBadge, EvidenceChip, EmptyState, SkeletonBlock, ErrorState } from "@/components/common/primitives";
 import { ROLE_GLYPHS, RadarGlyph, BanGlyph, PickGlyph, RiskGlyph } from "@/components/icons/seriesight-icons";
 import type { ChampionUsage, OpponentSummary } from "@/domain/analytics/scouting-context";
@@ -33,6 +34,7 @@ interface Profile {
   evidenceCount: number;
 }
 interface TournamentRow { id: string; title: string }
+interface WatchItem { id: string; teamId: string; label: string; createdAt: string }
 
 const CHAMPION_USAGE_LIMIT = 10;
 
@@ -47,6 +49,9 @@ export function OpponentIntelligence() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ApiClientError | null>(null);
   const [openInsight, setOpenInsight] = useState<Insight | null>(null);
+  const [watchlist, setWatchlist] = useState<WatchItem[]>([]);
+  const [watchOnly, setWatchOnly] = useState(false);
+  const pushToast = useWorkspaceStore((s) => s.pushToast);
 
   useEffect(() => {
     apiFetch<TeamRow[]>("/api/teams").then((rows) => {
@@ -55,6 +60,7 @@ export function OpponentIntelligence() {
     }).catch(() => setTeams([]));
     apiFetch<TournamentRow[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
     apiFetch<Series[]>("/api/series").then(setSeries).catch(() => setSeries([]));
+    apiFetch<{ watchlist: WatchItem[] }>("/api/watchlist").then((data) => setWatchlist(data.watchlist)).catch(() => setWatchlist([]));
   }, []);
 
   const loadProfile = useCallback(() => {
@@ -79,11 +85,36 @@ export function OpponentIntelligence() {
     return () => clearTimeout(t);
   }, [loadProfile]);
 
+  const watchedIds = useMemo(() => new Set(watchlist.map((w) => w.teamId)), [watchlist]);
   const filteredTeams = useMemo(() => {
     if (!teams) return [];
     const q = query.trim().toLowerCase();
-    return teams.filter((t) => !q || t.name.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q));
-  }, [teams, query]);
+    return teams.filter(
+      (t) =>
+        (!watchOnly || watchedIds.has(t.id)) &&
+        (!q || t.name.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q)),
+    );
+  }, [teams, query, watchOnly, watchedIds]);
+
+  const toggleWatch = async (team: TeamRow) => {
+    const existing = watchlist.find((w) => w.teamId === team.id);
+    try {
+      if (existing) {
+        await apiFetch<{ removed: boolean }>(`/api/watchlist/${existing.id}`, { method: "DELETE" });
+        setWatchlist((prev) => prev.filter((w) => w.id !== existing.id));
+        pushToast(`${team.name} removed from the watchlist.`);
+      } else {
+        const result = await apiFetch<{ item: WatchItem }>("/api/watchlist", {
+          method: "POST",
+          body: JSON.stringify({ teamId: team.id, label: team.name }),
+        });
+        setWatchlist((prev) => [...prev.filter((w) => w.teamId !== team.id), result.item]);
+        pushToast(`${team.name} added to the watchlist.`);
+      }
+    } catch (e) {
+      pushToast(e instanceof ApiClientError ? e.message : "Could not update the watchlist.", "error");
+    }
+  };
 
   // Patches derive from the dataset — no hardcoded values on this screen.
   const patches = useMemo(() => Array.from(new Set((series ?? []).map((s) => s.patch))).sort(), [series]);
@@ -114,27 +145,59 @@ export function OpponentIntelligence() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_1fr]">
         {/* Team directory */}
         <Panel title="Team directory" subtitle={`${filteredTeams.length} teams`}>
+          {watchlist.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setWatchOnly((v) => !v)}
+              aria-pressed={watchOnly}
+              className={`mb-2 min-h-[36px] w-full rounded-md border px-3 text-[11px] font-medium transition-colors ${
+                watchOnly
+                  ? "border-[var(--accent-cyan)] bg-[var(--accent-cyan)]/10 text-[var(--accent-cyan)]"
+                  : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {watchOnly ? `Showing watchlist only (${watchlist.length})` : `Watchlist only (${watchlist.length})`}
+            </button>
+          )}
           <ul className="flex max-h-[420px] flex-col gap-1 overflow-y-auto" role="listbox" aria-label="Teams">
-            {filteredTeams.map((t) => (
-              <li key={t.id}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={selected === t.id}
-                  onClick={() => setSelected(t.id)}
-                  className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left transition-colors ${
-                    selected === t.id ? "bg-[var(--surface-3)] text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:bg-[var(--surface-2)]"
-                  }`}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{t.name}</span>
-                    <span className="block font-mono text-[10px] text-[var(--text-muted)]">{t.shortName} · {t.region}{t.isOurTeam ? " · our squad" : ""}</span>
-                  </span>
-                  <RadarGlyph size={14} />
-                </button>
-              </li>
-            ))}
-            {filteredTeams.length === 0 && <li className="px-3 py-4 text-xs text-[var(--text-muted)]">No opponents match “{query}”.</li>}
+            {filteredTeams.map((t) => {
+              const watched = watchedIds.has(t.id);
+              return (
+                <li key={t.id} className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={selected === t.id}
+                    onClick={() => setSelected(t.id)}
+                    className={`flex min-w-0 flex-1 items-center justify-between rounded-md px-3 py-2 text-left transition-colors ${
+                      selected === t.id ? "bg-[var(--surface-3)] text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:bg-[var(--surface-2)]"
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">{t.name}</span>
+                      <span className="block font-mono text-[10px] text-[var(--text-muted)]">{t.shortName} · {t.region}{t.isOurTeam ? " · our squad" : ""}</span>
+                    </span>
+                    <RadarGlyph size={14} />
+                  </button>
+                  {!t.isOurTeam && (
+                    <button
+                      type="button"
+                      onClick={() => void toggleWatch(t)}
+                      aria-pressed={watched}
+                      aria-label={watched ? `Unwatch ${t.name}` : `Watch ${t.name}`}
+                      className={`shrink-0 rounded-md border px-2 py-1.5 text-[10px] font-medium transition-colors ${
+                        watched
+                          ? "border-[var(--accent-cyan)]/60 bg-[var(--accent-cyan)]/10 text-[var(--accent-cyan)]"
+                          : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {watched ? "Watching" : "Watch"}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+            {filteredTeams.length === 0 && <li className="px-3 py-4 text-xs text-[var(--text-muted)]">{watchOnly ? "No watched opponents yet — add one from the team directory." : `No opponents match “${query}”.`}</li>}
           </ul>
         </Panel>
 

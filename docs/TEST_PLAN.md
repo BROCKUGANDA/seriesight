@@ -3,7 +3,8 @@
 ## Commands
 
 ```bash
-bun run test        # Vitest unit + integration + contract suite (208 tests across 23 files)
+bun run test        # Vitest unit + integration + contract suite (238 tests across 28 files)
+bun run test:e2e    # Playwright flagship browser journeys (3 specs; builds and starts standalone)
 bun run lint        # ESLint (0 problems)
 bun run typecheck   # TypeScript strict, whole repo (0 errors)
 bun audit           # dependency advisories (0 vulnerabilities)
@@ -54,15 +55,14 @@ bun run db:push     # recreate SQLite schema
 - `tests/unit/billing-tenant.test.ts`: payment intents, verification and payment history are invisible across workspaces.
 - `scripts/backup-restore-drill.mjs`: operator-run restore verification against a disposable PostgreSQL database.
 
-### End-to-end (manual + browser-verified)
-The Playwright journey set from PRD O3 is exercised in the delivery environment via the Agent Browser run recorded in the submission notes:
+### End-to-end (Playwright + manual verification)
+`tests/e2e/flagship.spec.ts` automates three flagship browser journeys against the production standalone build:
 
-1. Open product → Command Center renders with computed metrics.
-2. Scout → select opponent, apply filters, inspect a tendency, open its evidence drawer (full provenance visible).
-3. Draft → create BO5 hard-Fearless session, complete all 20 actions through the UI, assign roles, finalize.
-4. Fearless → start Game 2; verify exactly the 10 Game 1 picks show "Hard Fearless — locked from an earlier game"; Series Lab pool 80 → 70; counterfactual swap diffs restrictions.
-5. Failure recovery → GRID import fails with typed error; fixture workspace unaffected.
-6. Undo/concurrency → undo 20→19, redo restores, stale `expectedStateVersion` returns 409 without corruption (unit-tested at engine level, verified live via API).
+1. **Judge demo + evidence** → enter fixture demo, open Opponent Intelligence, inspect an evidence record in the global drawer, and switch the Evidence Ledger to the live Evidence Graph.
+2. **Draft Room** → create a BO5 session, lock a legal ban on the deterministic turn, undo it, and verify the board returns to the validated empty state.
+3. **Series Lab + Risk Radar** → create a series board, open the persisted Decision Tree tab, then verify Risk Radar calculates live findings for the saved session.
+
+The complete PRD O3 journey set (full 20-action draft finalize, Hard Fearless Game 2 propagation, counterfactual swap and stale-version rejection) remains covered by unit/integration tests and API smoke (`scripts/judge-smoke.mjs --draft`).
 
 ## Quality gates (PRD O4)
 
@@ -70,11 +70,11 @@ The Playwright journey set from PRD O3 is exercised in the delivery environment 
 |---|---|
 | Type checking (strict) | clean |
 | Lint | clean |
-| Unit + integration + contract tests | 180/180 passing |
-| Dependency audit | 0 vulnerabilities across 696 resolved packages |
+| Unit + integration + contract tests | 238/238 passing |
+| Dependency audit | 0 vulnerabilities across 707 resolved packages |
 | Production build | `next build` + standalone assembly verified locally and in CI |
 | Demo dataset accessible | fixture workspace fully functional without credentials |
-| Browser journeys | all six verified (Agent Browser) |
+| Browser journeys | 3 automated Playwright specs passing; full six-journey set manually verified |
 | Accessibility | keyboard navigation, visible focus, aria labels on interactive elements, non-colour state indicators, reduced-motion support, responsive 390→1600 px |
 
 ## Known limitations

@@ -9,10 +9,18 @@
  * Local demo profile, notification centre, command palette and optional haptics.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useHashRoute, type WorkspaceRoute } from "@/hooks/use-hash-route";
+import { useTheme } from "next-themes";
+import { useHashRoute } from "@/hooks/use-hash-route";
+import {
+  WORKSPACE_GROUPS,
+  WORKSPACE_ROUTE_DEFS,
+  WORKSPACE_ROUTE_IDS,
+  type WorkspaceGlyphKey,
+  type WorkspaceRoute,
+} from "@/lib/workspace-routes";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
 import { useAuthStore } from "@/store/auth";
-import { useCoachStore } from "@/store/coach";
+import { useNotificationStore } from "@/store/notifications";
 import { SeriesightWordmark } from "@/components/brand/logo";
 import {
   ApertureGlyph,
@@ -28,6 +36,8 @@ import {
   CalendarGlyph,
   CompositionGlyph,
   SeamGlyph,
+  RiskGlyph,
+  ConfidenceGlyph,
 } from "@/components/icons/seriesight-icons";
 import { subscribeToMediaQuery } from "@/lib/media-query";
 import { DataSourceNotice } from "@/components/common/data-source-notice";
@@ -42,43 +52,64 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 
-const NAV: { id: WorkspaceRoute; label: string; glyph: (p: { size?: number }) => ReactNode; hint: string; group: string }[] = [
-  { id: "dashboard", label: "Command Center", glyph: ApertureGlyph, hint: "Preparation overview", group: "Prepare" },
-  { id: "scouting", label: "Opponent Intelligence", glyph: RadarGlyph, hint: "Tendencies & profiles", group: "Prepare" },
-  { id: "macro", label: "Macro Atlas", glyph: TimelineGlyph, hint: "Objective & timeline analytics", group: "Prepare" },
-  { id: "draft", label: "Draft Room", glyph: PickGlyph, hint: "Pick/ban workspace", group: "Compete" },
-  { id: "series-lab", label: "Series Lab", glyph: SeriesGlyph, hint: "Fearless series simulation", group: "Compete" },
-  { id: "playbook", label: "Playbook", glyph: BookGlyph, hint: "Strategies & match briefs", group: "Compete" },
-  { id: "players", label: "Player Hub", glyph: TeamGlyph, hint: "Roster form & goals", group: "Develop" },
-  { id: "vod", label: "VOD Review", glyph: FilmGlyph, hint: "Clip tagging & film sessions", group: "Develop" },
-  { id: "practice", label: "Practice Planner", glyph: CalendarGlyph, hint: "Scrims, drills, veto meetings", group: "Develop" },
-  { id: "evidence", label: "Evidence Ledger", glyph: EvidenceGlyph, hint: "Provenance for every finding", group: "Operate" },
-  { id: "data-sources", label: "Data Sources", glyph: ImportGlyph, hint: "GRID & fixture connections", group: "Operate" },
-  { id: "integration", label: "Integration Hub", glyph: SeamGlyph, hint: "Controllers, consumers, sinks & adapters", group: "Operate" },
-  { id: "settings", label: "Workspace Settings", glyph: CompositionGlyph, hint: "Roles, haptics, retention", group: "Operate" },
-];
+const GLYPH_BY_KEY: Record<WorkspaceGlyphKey, (p: { size?: number }) => ReactNode> = {
+  aperture: ApertureGlyph,
+  radar: RadarGlyph,
+  team: TeamGlyph,
+  timeline: TimelineGlyph,
+  composition: CompositionGlyph,
+  pick: PickGlyph,
+  series: SeriesGlyph,
+  risk: RiskGlyph,
+  book: BookGlyph,
+  film: FilmGlyph,
+  calendar: CalendarGlyph,
+  evidence: EvidenceGlyph,
+  import: ImportGlyph,
+  confidence: ConfidenceGlyph,
+  seam: SeamGlyph,
+};
+
+const NAV: { id: WorkspaceRoute; label: string; glyph: (p: { size?: number }) => ReactNode; hint: string; group: string }[] =
+  WORKSPACE_ROUTE_DEFS.map((def) => ({
+    id: def.id,
+    label: def.label,
+    glyph: GLYPH_BY_KEY[def.glyph],
+    hint: def.hint,
+    group: def.group,
+  }));
 
 /** Bottom tab bar: the four highest-traffic destinations + "All workspaces". */
-const TABS: { id: WorkspaceRoute; label: string; glyph: (p: { size?: number }) => ReactNode }[] = [
-  { id: "dashboard", label: "Home", glyph: ApertureGlyph },
-  { id: "scouting", label: "Scout", glyph: RadarGlyph },
-  { id: "draft", label: "Draft", glyph: PickGlyph },
-  { id: "playbook", label: "Playbook", glyph: BookGlyph },
-];
+const TAB_LABELS: Partial<Record<WorkspaceRoute, string>> = {
+  dashboard: "Home",
+  scouting: "Scout",
+  draft: "Draft",
+  "series-lab": "Series",
+};
+const TABS: { id: WorkspaceRoute; label: string; glyph: (p: { size?: number }) => ReactNode }[] = (
+  ["dashboard", "scouting", "draft", "series-lab"] as WorkspaceRoute[]
+).map((id) => {
+  const item = NAV.find((entry) => entry.id === id)!;
+  return { id, label: TAB_LABELS[id] ?? item.label, glyph: item.glyph };
+});
 
-const MORE_ROUTES: WorkspaceRoute[] = ["macro", "series-lab", "players", "vod", "practice", "evidence", "data-sources", "integration", "settings"];
+const MORE_ROUTES: WorkspaceRoute[] = WORKSPACE_ROUTE_IDS.filter(
+  (id) => !TABS.some((tab) => tab.id === id),
+);
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [route, navigate] = useHashRoute();
+  const { resolvedTheme, setTheme } = useTheme();
+  const lightTheme = resolvedTheme === "light";
   const toast = useWorkspaceStore((s) => s.toast);
   const clearToast = useWorkspaceStore((s) => s.clearToast);
   const pushToast = useWorkspaceStore((s) => s.pushToast);
   const hapticsEnabled = useWorkspaceStore((s) => s.hapticsEnabled);
   const user = useAuthStore((s) => s.user);
   const signOut = useAuthStore((s) => s.signOut);
-  const notifications = useCoachStore((s) => s.notifications);
-  const markAllRead = useCoachStore((s) => s.markAllRead);
-  const markRead = useCoachStore((s) => s.markRead);
+  const notifications = useNotificationStore((s) => s.notifications);
+  const markAllRead = useNotificationStore((s) => s.markAllRead);
+  const markRead = useNotificationStore((s) => s.markRead);
 
   const [navOpen, setNavOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -245,7 +276,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {["Prepare", "Compete", "Develop", "Operate"].map((group) => (
+          {WORKSPACE_GROUPS.map((group) => (
             <div key={group}>
               <p className="px-3 pb-1.5 pt-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">{group}</p>
               {NAV.filter((n) => n.group === group).map((item) => {
@@ -280,7 +311,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="space-y-2 border-t border-[var(--border-subtle)] px-4 py-3">
           <span className="text-xs text-[var(--text-muted)]">{user?.kind === "coach" ? "Private coach workspace" : "Isolated fixture sandbox"}</span>
           <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">
-            Active data source and coverage limits are shown above each workspace. Auxiliary coaching tools use illustrative, session-only records.
+            Active data source and coverage limits are shown above each workspace. Workspace tools persist per workspace; fixture records remain clearly labelled.
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px]">
             <button type="button" onClick={() => go("pricing")} className="text-[var(--accent-cyan)] hover:underline">
@@ -355,7 +386,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <path d="M10 19a2.2 2.2 0 0 0 4 0" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
               </svg>
               {unread > 0 && (
-                <span className="tnum absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-violet)] px-1 text-[10px] font-bold text-[#0e1405]">
+                <span className="tnum absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-violet)] px-1 text-[10px] font-bold text-[var(--bg-void)]">
                   {unread}
                 </span>
               )}
@@ -414,7 +445,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-expanded={userMenuOpen}
               aria-label="Account menu"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-md signal-gradient text-[12px] font-bold text-[#0e1405]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-md signal-gradient text-[12px] font-bold text-[var(--bg-void)]">
                 {(user?.name ?? "C").slice(0, 1).toUpperCase()}
               </span>
               <span className="hidden min-w-0 text-left sm:block">
@@ -440,6 +471,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   <CompositionGlyph size={15} />
                   Workspace settings
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTheme(lightTheme ? "dark" : "light")}
+                  aria-pressed={lightTheme}
+                  className="press-fx mt-1 flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 text-[13px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]"
+                >
+                  <ApertureGlyph size={15} />
+                  Theme: {lightTheme ? "light" : "dark"}
                 </button>
                 <button
                   type="button"
@@ -549,7 +589,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <CommandInput placeholder="Search workspaces and actions…" />
         <CommandList>
           <CommandEmpty>No matching destination — try “draft”, “playbook” or “pricing”.</CommandEmpty>
-          {["Prepare", "Compete", "Develop", "Operate", "Commercial", "Account"].map((group) => (
+          {[...WORKSPACE_GROUPS, "Commercial", "Account"].map((group) => (
             <CommandGroup key={group} heading={group}>
               {paletteItems
                 .filter((i) => i.group === group)

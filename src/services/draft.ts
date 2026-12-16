@@ -18,7 +18,7 @@ import type {
   Side,
 } from "@/domain/types";
 import { ERRORS } from "@/domain/errors";
-import { CHAMPIONS } from "@/fixtures/champions";
+import { CHAMPIONS, getChampion } from "@/fixtures/champions";
 import { CURRENT_PATCH, OUR_TEAM_ID, TEAM_INDEX } from "@/fixtures/teams";
 import {
   applyAction,
@@ -35,6 +35,12 @@ import {
 import { gamesForFormat, rulesetById, winsNeeded } from "@/domain/draft/rulesets";
 import { ScoutingContext } from "@/domain/analytics/scouting-context";
 import { recommend, type DraftAnalyticsOutput } from "@/domain/analytics/recommendations";
+import { computeDraftRisks, type RiskFinding } from "@/domain/risk/radar";
+import {
+  replacePickInSnapshot,
+  restrictionsForNextGame,
+  snapshotFromSession,
+} from "@/domain/simulation/decision-tree";
 
 export const WORKSPACE_ID = "ws-demo";
 export const DEFAULT_POOL = CHAMPIONS.map((c) => c.id);
@@ -500,7 +506,7 @@ export function seriesRestrictions(session: DraftSession): {
   restrictedNext: string[];
 }[] {
   const ruleset = rulesetFor(session);
-  const pool = DEFAULT_POOL.length;
+  const pool = Array.isArray(session.pool) ? session.pool.length : DEFAULT_POOL.length;
   const out: { gameNumber: number; introducedByTeam: Record<string, string[]>; poolRemaining: number; restrictedNext: string[] }[] = [];
   // Restriction sets per team, accumulated from finalized games.
   const perTeamRestricted = new Map<string, Set<string>>();
@@ -541,29 +547,103 @@ export function counterfactual(
   session: DraftSession,
   input: { baseGameNumber: number; removeChampionId: string; addChampionId: string; role?: Role },
 ): {
-  base: { gameNumber: number; picks: string[]; restrictedForNext: string[]; poolRemaining: number };
-  variant: { gameNumber: number; picks: string[]; restrictedForNext: string[]; poolRemaining: number };
+  base: { gameNumber: number; picks: string[]; restrictedForNext: string[]; restrictedByTeam: Record<string, string[]>; poolRemaining: number };
+  variant: { gameNumber: number; picks: string[]; restrictedForNext: string[]; restrictedByTeam: Record<string, string[]>; poolRemaining: number };
   delta: { newlyAvailable: string[]; newlyRestricted: string[] };
 } {
   const ruleset = rulesetFor(session);
   const baseGame = session.games.find((g) => g.gameNumber === input.baseGameNumber);
   if (!baseGame) throw ERRORS.notFound(`Game ${input.baseGameNumber}`);
-  const pickList = picksByTeam(baseGame);
-  const basePicks = [...Object.values(pickList).flat()];
+  const snapshot = snapshotFromSession(session, { upToGameNumber: input.baseGameNumber });
+  const snapshotGame = snapshot.games.find((g) => g.gameNumber === input.baseGameNumber);
+  if (!snapshotGame) throw ERRORS.notFound(`Game ${input.baseGameNumber}`);
+  const basePicks = [...snapshotGame.bluePicks, ...snapshotGame.redPicks];
   if (!basePicks.includes(input.removeChampionId)) {
     throw ERRORS.validation(`${input.removeChampionId} was not picked in game ${input.baseGameNumber}.`);
   }
-  const variantPicks = basePicks.filter((c) => c !== input.removeChampionId).concat([input.addChampionId]);
-  const restrict = (picks: string[]) => (ruleset.mode === "none" ? [] : [...new Set(picks)]);
-  const baseRestricted = restrict(basePicks);
-  const variantRestricted = restrict(variantPicks);
+  const variantSnapshot = replacePickInSnapshot(snapshot, {
+    gameNumber: input.baseGameNumber,
+    removeChampionId: input.removeChampionId,
+    addChampionId: input.addChampionId,
+    role: input.role,
+  });
+  const variantGame = variantSnapshot.games.find((g) => g.gameNumber === input.baseGameNumber)!;
+  const variantPicks = [...variantGame.bluePicks, ...variantGame.redPicks];
+
+  const baseNext = restrictionsForNextGame(snapshot, ruleset);
+  const variantNext = restrictionsForNextGame(variantSnapshot, ruleset);
+  const ourSide: Side = baseGame.blueTeamId === session.ourTeamId ? "BLUE" : "RED";
+  const baseRestricted = ourSide === "BLUE" ? baseNext.blue : baseNext.red;
+  const variantRestricted = ourSide === "BLUE" ? variantNext.blue : variantNext.red;
+  const poolSize = snapshot.pool.length;
   return {
-    base: { gameNumber: baseGame.gameNumber, picks: basePicks, restrictedForNext: baseRestricted, poolRemaining: DEFAULT_POOL.length - baseRestricted.length },
-    variant: { gameNumber: baseGame.gameNumber, picks: variantPicks, restrictedForNext: variantRestricted, poolRemaining: DEFAULT_POOL.length - variantRestricted.length },
+    base: {
+      gameNumber: baseGame.gameNumber,
+      picks: basePicks,
+      restrictedForNext: baseRestricted,
+      restrictedByTeam: { [baseGame.blueTeamId]: baseNext.blue, [baseGame.redTeamId]: baseNext.red },
+      poolRemaining: poolSize - baseRestricted.length,
+    },
+    variant: {
+      gameNumber: baseGame.gameNumber,
+      picks: variantPicks,
+      restrictedForNext: variantRestricted,
+      restrictedByTeam: { [baseGame.blueTeamId]: variantNext.blue, [baseGame.redTeamId]: variantNext.red },
+      poolRemaining: poolSize - variantRestricted.length,
+    },
     delta: {
       newlyAvailable: baseRestricted.filter((c) => !variantRestricted.includes(c)),
       newlyRestricted: variantRestricted.filter((c) => !baseRestricted.includes(c)),
     },
+  };
+}
+
+export interface SessionRiskResult {
+  sessionId: string;
+  stateVersion: number;
+  gameNumber: number;
+  findings: RiskFinding[];
+}
+
+/** Live risk findings for a workspace-scoped session's current game. */
+export async function riskForSession(sessionId: string): Promise<SessionRiskResult> {
+  const { session } = await loadSession(sessionId);
+  const ruleset = rulesetFor(session);
+  const game = currentGame(session);
+  const opts = engineOptionsFor(session, game, ruleset);
+  const avail = availability(game, opts);
+  const ourSide: Side = game.blueTeamId === session.ourTeamId ? "BLUE" : "RED";
+  const availableByRole: Record<Role, number> = { TOP: 0, JUNGLE: 0, MID: 0, BOT: 0, SUPPORT: 0 };
+  const restrictedChampionIds: string[] = [];
+  for (const championId of opts.pool) {
+    const entry = avail.get(championId);
+    if (!entry) continue;
+    const sideView = entry.bySide[ourSide];
+    if (sideView.available) {
+      const champion = getChampion(championId);
+      if (!champion) continue;
+      for (const role of new Set<Role>([champion.primaryRole, ...champion.flexRoles])) {
+        availableByRole[role] = (availableByRole[role] ?? 0) + 1;
+      }
+    } else if (sideView.reasons.some((reason) => reason.kind === "fearless")) {
+      restrictedChampionIds.push(championId);
+    }
+  }
+  const findings = computeDraftRisks(game, {
+    sessionId: session.id,
+    seriesGames: gamesForFormat(session.format),
+    poolSize: session.pool.length,
+    minSampleSize: 8,
+    rulesetMode: session.mode,
+    rulesetScope: session.restrictionsScope,
+    availableByRole,
+    restrictedChampionIds,
+  });
+  return {
+    sessionId: session.id,
+    stateVersion: session.stateVersion,
+    gameNumber: session.currentGame,
+    findings,
   };
 }
 

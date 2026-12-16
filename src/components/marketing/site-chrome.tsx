@@ -114,7 +114,7 @@ export function SiteHeader() {
             ref={menuButtonRef}
             type="button"
             onClick={() => navigate(signedIn ? "dashboard" : "signin")}
-            className="signal-gradient min-h-[40px] rounded-lg px-4 text-[13px] font-semibold text-[#0e1405] transition-opacity hover:opacity-90"
+            className="signal-gradient min-h-[40px] rounded-lg px-4 text-[13px] font-semibold text-[var(--bg-void)] transition-opacity hover:opacity-90"
           >
             {signedIn ? `Open ${user?.name ?? "workspace"}` : "Explore demo"}
           </button>

@@ -8,15 +8,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError, apiFetch } from "@/lib/api-client";
 import { Panel, EmptyState, SkeletonBlock, ErrorState } from "@/components/common/primitives";
-import { EvidenceGlyph, IntegrityGlyph } from "@/components/icons/seriesight-icons";
 import { useWorkspaceStore } from "@/store/workspace";
 import type { EvidenceRecord } from "@/domain/types";
 import { formatPct } from "@/domain/analytics/stats";
+import { EvidenceGraphView } from "@/components/workspaces/evidence-graph";
 
 export function EvidenceLedger() {
   const [records, setRecords] = useState<EvidenceRecord[] | null>(null);
   const [error, setError] = useState<ApiClientError | null>(null);
   const [filter, setFilter] = useState("");
+  const [tab, setTab] = useState<"ledger" | "graph">("ledger");
   const openEvidence = useWorkspaceStore((s) => s.openEvidence);
 
   const load = useCallback(() => {
@@ -59,7 +60,33 @@ export function EvidenceLedger() {
         </div>
       </header>
 
-      {error ? (
+      <div className="flex gap-2" role="tablist" aria-label="Evidence views">
+        {(
+          [
+            ["ledger", "Ledger"],
+            ["graph", "Graph"],
+          ] as [("ledger" | "graph"), string][]
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`min-h-[40px] rounded-lg border px-4 text-sm font-medium transition-colors ${
+              tab === id
+                ? "border-[var(--accent-cyan)]/60 bg-[var(--accent-cyan)]/10 text-[var(--accent-cyan)]"
+                : "border-[var(--border-subtle)] bg-[var(--surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "graph" ? (
+        <EvidenceGraphView />
+      ) : error ? (
         <ErrorState code={error.code} message={error.message} recovery={error.recovery} retryable={error.retryable} onRetry={load} />
       ) : !records ? (
         <div className="flex flex-col gap-2">{Array.from({ length: 6 }).map((_, i) => <SkeletonBlock key={i} className="h-14" />)}</div>
@@ -109,7 +136,6 @@ export function EvidenceLedger() {
           </div>
         </Panel>
       )}
-
-</div>
+    </div>
   );
 }

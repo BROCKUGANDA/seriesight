@@ -5,8 +5,10 @@
  * reduced-motion behaviour and the provider data-retention policy.
  */
 import { useSyncExternalStore } from "react";
+import { useTheme } from "next-themes";
 import { Panel } from "@/components/common/primitives";
 import { useAuthStore } from "@/store/auth";
+import { apiFetch } from "@/lib/api-client";
 import { ALL_ROLES } from "@/domain/types";
 import { ROLE_GLYPHS } from "@/components/icons/seriesight-icons";
 import { useWorkspaceStore } from "@/store/workspace";
@@ -33,19 +35,10 @@ interface WorkspaceSummary {
   role: string;
 }
 
-async function apiRequest<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-  const response = await fetch(path, {
-    method,
-    headers: body ? { "content-type": "application/json" } : {},
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    cache: "no-store",
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error?.message ?? "Request failed.");
-  return result.data as T;
-}
 
 export function Settings() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const lightTheme = resolvedTheme === "light";
   const user = useAuthStore((s) => s.user);
   const switchWorkspace = useAuthStore((s) => s.switchWorkspace);
   const hapticsEnabled = useWorkspaceStore((s) => s.hapticsEnabled);
@@ -73,8 +66,8 @@ export function Settings() {
   const loadTenants = useCallback(async () => {
     try {
       const [orgResult, workspaceResult] = await Promise.all([
-        apiRequest<{ organizations: OrganizationSummary[] }>("/api/organizations"),
-        apiRequest<{ workspaces: WorkspaceSummary[] }>("/api/workspaces"),
+        apiFetch<{ organizations: OrganizationSummary[] }>("/api/organizations"),
+        apiFetch<{ workspaces: WorkspaceSummary[] }>("/api/workspaces"),
       ]);
       setOrganizations(orgResult.organizations);
       setWorkspaces(workspaceResult.workspaces);
@@ -92,7 +85,7 @@ export function Settings() {
   const createOrg = async () => {
     setTenantBusy(true);
     try {
-      await apiRequest("/api/organizations", "POST", { name: newOrgName });
+      await apiFetch("/api/organizations", { method: "POST", body: JSON.stringify({ name: newOrgName }) });
       setNewOrgName("");
       await loadTenants();
       pushToast("Organization created with its own team workspace.", "ok");
@@ -106,9 +99,9 @@ export function Settings() {
   const invite = async () => {
     setTenantBusy(true);
     try {
-      const result = await apiRequest<{ token: string }>(`/api/organizations/${inviteOrgId}/members`, "POST", {
-        email: inviteEmail,
-        role: inviteRole,
+      const result = await apiFetch<{ token: string }>(`/api/organizations/${inviteOrgId}/members`, {
+        method: "POST",
+        body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
       });
       setInviteToken(result.token);
       setInviteEmail("");
@@ -233,6 +226,23 @@ export function Settings() {
         </p>
       </Panel>
 
+      <Panel title="Appearance" subtitle="Dark is the flagship default; light theme keeps the warm-paper palette">
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 px-4 py-3">
+          <span>
+            <span className="block text-sm text-[var(--text-primary)]">Theme</span>
+            <span className="block text-[11px] text-[var(--text-muted)]">Switch between the flagship dark workspace and the warm-paper light theme. The choice persists on this device.</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setTheme(lightTheme ? "dark" : "light")}
+            aria-pressed={lightTheme}
+            className="ctrl-btn min-h-[44px] shrink-0"
+          >
+            Theme: {lightTheme ? "light" : "dark"}
+          </button>
+        </div>
+      </Panel>
+
       <Panel title="Feedback preferences">
         <div className="flex flex-col gap-3">
           <label className="flex items-center justify-between gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 px-4 py-3">
@@ -301,7 +311,7 @@ export function Settings() {
               Keep working
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-[var(--accent-coral)] text-[#1c0a0e] hover:bg-[var(--accent-coral)]/90"
+              className="bg-[var(--accent-coral)] text-[var(--bg-void)] hover:bg-[var(--accent-coral)]/90"
               onClick={() => {
                 setActiveSession(null);
                 setCleanupOpen(false);
