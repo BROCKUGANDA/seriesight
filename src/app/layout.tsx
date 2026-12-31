@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { JetBrains_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/toaster";
 import { AuthBootstrap } from "@/components/auth/auth-bootstrap";
 import {
@@ -8,9 +9,16 @@ import {
 } from "@/lib/commercial";
 import "./globals.css";
 
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
+
 /* ------------------------------------------------------------------ Viewport */
 export const viewport: Viewport = {
-  themeColor: "#080C14",
+  themeColor: "#040812",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
@@ -156,7 +164,7 @@ function JsonLd() {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" className={`dark ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>
         <JsonLd />
       </head>

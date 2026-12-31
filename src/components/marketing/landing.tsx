@@ -7,6 +7,7 @@
  */
 import { SiteHeader, SiteFooter } from "./site-chrome";
 import { SeriesCoreStage } from "@/components/fx/series-core-stage";
+import { NewYearBurst } from "@/components/fx/newyear-burst";
 import {
   ApertureGlyph,
   RadarGlyph,
@@ -155,7 +156,7 @@ function SectionHeading({ id, eyebrow, title, lede }: { id?: string; eyebrow: st
 function LandingFaq() {
   return (
     <div className="mx-auto mt-10 max-w-[820px]">
-      <div className="divide-y divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)]/60">
+      <div className="game-panel divide-y divide-[var(--border-subtle)] rounded-2xl">
         {FAQS.map((f, i) => (
           <details key={f.question} className="group px-5 py-4" open={i === 0}>
             <summary className="cursor-pointer list-none text-[15px] font-medium text-[var(--text-primary)]">
@@ -181,16 +182,19 @@ export function LandingPage() {
   const openDemo = () => navigate("signin");
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-void)]">
+    <div className="flex min-h-screen flex-col bg-transparent">
       <SiteHeader />
 
       <main id="main" className="flex-1">
         {/* ---------------------------------------------------------- Hero */}
         <section aria-labelledby="hero-title" className="relative overflow-hidden scanlines">
           <div aria-hidden="true" className="grid-floor pointer-events-none absolute inset-0" />
+          <span aria-hidden="true" className="ny-2026 pointer-events-none absolute -right-4 top-0 opacity-80 sm:right-0 lg:right-8">2026</span>
+          <NewYearBurst className="pointer-events-none absolute -right-20 top-8 hidden h-[640px] w-[640px] opacity-45 lg:block" />
           <div className="relative mx-auto grid max-w-[1200px] items-center gap-10 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.15fr_0.85fr] lg:pb-24 lg:pt-20">
             <div>
               <div className="flex flex-wrap items-center gap-2">
+                <span className="newyear-badge">NEW YEAR 2026 · NEW SERIES</span>
                 <span className="rounded-full border border-[var(--accent-cyan)]/40 bg-[var(--accent-cyan)]/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-[var(--accent-cyan)]">
                   League of Legends · pre-match
                 </span>
@@ -199,7 +203,7 @@ export function LandingPage() {
                 </span>
               </div>
 
-              <h1 id="hero-title" className="editorial-title mt-5 max-w-[760px] text-5xl leading-[0.98] tracking-tight text-[var(--text-primary)] sm:text-6xl lg:text-[76px]">
+              <h1 id="hero-title" className="editorial-title mt-5 max-w-[880px] text-4xl leading-[1.04] tracking-[-0.055em] text-[var(--text-primary)] sm:text-5xl lg:text-[62px]">
                 Draft the next game with the <span className="volt-text">whole series in view.</span>
               </h1>
 
@@ -233,8 +237,9 @@ export function LandingPage() {
               </p>
             </div>
 
-            <div className="hidden justify-center lg:flex" aria-hidden="true">
-              <Tilt3D max={9} className="float-y">
+            <div className="relative hidden justify-center lg:flex" aria-hidden="true">
+              <NewYearBurst className="absolute left-1/2 top-1/2 h-[520px] w-[520px] -translate-x-1/2 -translate-y-1/2 opacity-60" />
+              <Tilt3D max={9} className="float-y relative">
                 <SeriesCoreStage size={380} />
               </Tilt3D>
             </div>
@@ -283,7 +288,7 @@ export function LandingPage() {
                 <RevealItem key={w.name}>
                   <Tilt3D max={5} className="h-full">
                     <article
-                      className="group flex h-full flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)]/70 p-5 transition-colors hover:border-[var(--border-active)]"
+                      className="game-card group flex h-full flex-col rounded-xl p-5"
                     >
                       <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)] text-[var(--accent-cyan)] transition-colors group-hover:border-[var(--accent-cyan)]/40">
                         <Glyph size={20} />
@@ -346,7 +351,7 @@ export function LandingPage() {
                 },
               ].map((f) => (
                 <Reveal key={f.title}>
-                  <article className="h-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)]/70 p-5">
+                  <article className="game-card h-full rounded-xl p-5">
                     <h3 className="flex items-center gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
                       <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-cyan)]" aria-hidden="true" />
                       {f.title}
@@ -370,7 +375,7 @@ export function LandingPage() {
             />
             <ol className="mx-auto mt-10 max-w-[860px] space-y-4">
               {HOWTO_STEPS.map((step, i) => (
-                <li key={step.name} className="flex gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)]/70 p-5">
+                <li key={step.name} className="game-card flex gap-4 rounded-xl p-5">
                   <span className="tnum flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--accent-cyan)]/50 bg-[var(--accent-cyan)]/10 text-sm font-semibold text-[var(--accent-cyan)]">
                     {i + 1}
                   </span>
@@ -479,7 +484,7 @@ export function LandingPage() {
                   { title: "Credential-aware", copy: "GRID credentials stay server-side; provider access depends on deployment configuration and data terms." },
                   { title: "Workspace-scoped", copy: "Playbook, roster, VOD review, report and scenario records persist per workspace; organization roles gate team management." },
                 ].map((card) => (
-                  <article key={card.title} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)]/70 p-5">
+                  <article key={card.title} className="game-card rounded-xl p-5">
                     <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">{card.title}</h3>
                     <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">{card.copy}</p>
                   </article>
@@ -498,11 +503,11 @@ export function LandingPage() {
             lede="This repository is licensed under the Apache License 2.0. You may use, modify and redistribute the source code under its terms, including commercially, subject to the license conditions. Experimental billing APIs are unauthenticated and are not for use with real funds."
           />
           <div className="mx-auto mt-10 grid max-w-[900px] gap-4 sm:grid-cols-2">
-            <a href="https://github.com/BROCKUGANDA/seriesight/blob/staging/LICENSE" target="_blank" rel="noreferrer" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-5 transition-colors hover:border-[var(--accent-cyan)]">
+            <a href="https://github.com/BROCKUGANDA/seriesight/blob/staging/LICENSE" target="_blank" rel="noreferrer" className="game-card rounded-xl p-5">
               <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">Read the source license</h3>
               <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">Review the Apache-2.0 terms before redistribution or deployment.</p>
             </a>
-            <a href="https://github.com/BROCKUGANDA/seriesight/blob/staging/docs/SECURITY.md" target="_blank" rel="noreferrer" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-5 transition-colors hover:border-[var(--accent-cyan)]">
+            <a href="https://github.com/BROCKUGANDA/seriesight/blob/staging/docs/SECURITY.md" target="_blank" rel="noreferrer" className="game-card rounded-xl p-5">
               <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">Review deployment boundaries</h3>
               <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">Review the security review, secret handling and provider licensing boundaries before any public launch.</p>
             </a>
@@ -525,7 +530,7 @@ export function LandingPage() {
                 { title: "02 · Make a draft choice", copy: "Enter the Draft Room, choose an available champion, and watch the versioned board advance.", route: "draft" as const },
                 { title: "03 · Carry picks forward", copy: "Finalize a complete game and inspect how the selected Fearless rules affect the next game.", route: "series-lab" as const },
               ].map((step) => (
-                <article key={step.title} className="flex flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-6">
+                <article key={step.title} className="game-card flex flex-col rounded-xl p-6">
                   <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent-cyan)]">{step.title}</h3>
                   <p className="mt-3 flex-1 text-[14px] leading-relaxed text-[var(--text-secondary)]">{step.copy}</p>
                   <button type="button" onClick={() => navigate(step.route)} className="mt-5 min-h-[44px] self-start text-[13px] font-semibold text-[var(--accent-cyan)] underline underline-offset-4">Open this workspace</button>
@@ -549,7 +554,11 @@ export function LandingPage() {
         {/* --------------------------------------------------- Final CTA */}
         <section aria-labelledby="cta-title" className="relative overflow-hidden border-t border-[var(--border-subtle)] scanlines">
           <div aria-hidden="true" className="grid-floor pointer-events-none absolute inset-0" />
+          <NewYearBurst className="pointer-events-none absolute left-1/2 top-1/2 h-[760px] w-[760px] -translate-x-1/2 -translate-y-1/2 opacity-35" />
           <div className="relative mx-auto max-w-[860px] px-4 py-16 text-center sm:px-6 lg:py-24">
+            <div className="mb-4 flex justify-center">
+              <span className="newyear-badge">NEW YEAR 2026 · START YOUR SERIES</span>
+            </div>
             <Beat className="mx-auto w-fit">
               <span className="rounded-full border border-[var(--accent-cyan)]/40 bg-[var(--accent-cyan)]/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-[var(--accent-cyan)]">
                 Explore the labelled fixture workspace

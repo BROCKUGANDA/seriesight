@@ -124,7 +124,7 @@ export function LegalPage({ document }: { document: "terms" | "privacy" }) {
   const doc = document === "terms" ? TERMS : PRIVACY;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-void)]">
+    <div className="flex min-h-screen flex-col bg-transparent">
       <SiteHeader />
       <main id="main" className="mx-auto w-full max-w-[860px] flex-1 px-4 pb-16 pt-12 sm:px-6 sm:pt-16">
         <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-[var(--accent-cyan)]">Demo notes</p>
@@ -132,7 +132,7 @@ export function LegalPage({ document }: { document: "terms" | "privacy" }) {
         <p className="mt-2 text-xs text-[var(--text-muted)]">Last updated {LAST_UPDATED}</p>
         <p className="mt-6 text-[15px] leading-relaxed text-[var(--text-secondary)]">{doc.intro}</p>
 
-        <nav aria-label="On this page" className="mt-8 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)]/60 p-5">
+        <nav aria-label="On this page" className="game-panel mt-8 rounded-xl p-5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">On this page</p>
           <ol className="mt-3 grid gap-2 sm:grid-cols-2">
             {doc.sections.map((s) => (

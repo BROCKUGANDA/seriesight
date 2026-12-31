@@ -181,3 +181,14 @@ test("reduced motion renders the SVG Series Core fallback", async ({ page }) => 
   await expect(page.getByRole("img", { name: "Seriesight aperture mark" })).toBeVisible();
   await expect(page.locator("canvas")).toHaveCount(0);
 });
+
+test("New Year arena theme is dark-only and JetBrains Mono-led", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Draft the next game with the whole series in view." })).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  const fontFamily = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+  expect(fontFamily).toContain("JetBrains Mono");
+  await expect(page.locator(".newyear-badge").first()).toBeVisible();
+  await expect(page.locator(".ny-burst").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /light mode|theme/i })).toHaveCount(0);
+});

@@ -253,7 +253,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         ref={navRef}
         id="primary-navigation"
-        className={`nav-drawer fixed inset-y-0 left-0 z-50 flex w-[272px] max-w-[86vw] flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-void)]/95 backdrop-blur transition-transform lg:z-40 lg:translate-x-0 lg:bg-[var(--bg-void)]/90 ${
+        className={`nav-drawer shell-glass fixed inset-y-0 left-0 z-50 flex w-[272px] max-w-[86vw] flex-col border-r border-[var(--border-subtle)] transition-transform lg:z-40 lg:translate-x-0 ${
           navOpen ? "translate-x-0" : "-translate-x-full"
         }`}
         aria-label="Primary navigation"
@@ -262,6 +262,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         inert={!isDesktop && !navOpen}
         role={!isDesktop && navOpen ? "dialog" : "complementary"}
       >
+        <div aria-hidden="true" className="absolute right-0 top-0 h-full w-px bg-[linear-gradient(180deg,transparent,var(--accent-cyan),var(--accent-indigo),var(--accent-violet),transparent)]" />
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5">
           <Link href="/dashboard" onClick={closeOverlays} className="text-left" aria-label="Seriesight home — Command Center">
             <SeriesightWordmark />
@@ -333,7 +334,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main column */}
       <div className="flex min-h-screen w-full flex-col lg:pl-[272px]">
         {/* Command bar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-void)]/85 px-3 backdrop-blur sm:px-4 lg:px-6">
+        <header className="shell-glass sticky top-0 z-30 flex h-16 items-center gap-2 px-3 sm:px-4 lg:px-6">
+          <div aria-hidden="true" className="game-divider absolute inset-x-0 bottom-0 h-px" />
           <button
             ref={menuButtonRef}
             type="button"
@@ -350,7 +352,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-medium text-[var(--text-primary)]">{activeLabel}</p>
-            <p className="hidden text-[11px] text-[var(--text-muted)] sm:block">
+            <p className="newyear-text hidden text-[11px] font-semibold sm:block">
               Cloud9 × JetBrains Sky&apos;s the Limit 2026 — Category 2 submission
             </p>
           </div>
@@ -540,7 +542,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Bottom tab bar (phones + tablets <lg) with iOS safe-area padding */}
       <nav
         aria-label="Primary workspace tabs"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-void)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:inset-x-auto md:left-1/2 md:w-[min(560px,92vw)] md:-translate-x-1/2 md:rounded-t-xl md:border-x md:shadow-2xl lg:hidden"
+        className="shell-glass fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] pb-[env(safe-area-inset-bottom)] md:inset-x-auto md:left-1/2 md:w-[min(560px,92vw)] md:-translate-x-1/2 md:rounded-t-xl md:border-x md:shadow-2xl lg:hidden"
       >
         <div className="grid grid-cols-5">
           {TABS.map((tab) => {

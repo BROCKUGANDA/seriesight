@@ -53,7 +53,8 @@ export function SiteHeader() {
   }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-void)]/85 backdrop-blur">
+    <header className="shell-glass sticky top-0 z-40">
+      <div aria-hidden="true" className="game-divider absolute inset-x-0 bottom-0 h-px" />
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-[var(--surface-3)] focus:px-3 focus:py-2 focus:text-sm"
@@ -161,7 +162,8 @@ export function SiteFooter() {
   ).map(([label, route]) => ({ label, route, href: routeHref(route) }));
 
   return (
-    <footer className="mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-void)] pb-[env(safe-area-inset-bottom)]">
+    <footer className="shell-glass mt-auto pb-[env(safe-area-inset-bottom)]">
+      <div aria-hidden="true" className="game-divider h-px w-full" />
       <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
         <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div>

@@ -56,7 +56,7 @@ export function SeriesCore3D({ size = 200, className, animate = true, onFallback
 
       const ringGroup = new THREE.Group();
       const ringGeometry = new THREE.TorusGeometry(1.55, 0.045, 16, 64);
-      const ringMaterials = [0x42d9ff, 0x627dff, 0x9b8cff, 0x42d9ff, 0x9b8cff].map(
+      const ringMaterials = [0x45e6ff, 0x2f6bff, 0xa77bff, 0x45e6ff, 0xa77bff].map(
         (color, index) =>
           new THREE.MeshStandardMaterial({
             color,
@@ -78,7 +78,7 @@ export function SeriesCore3D({ size = 200, className, animate = true, onFallback
 
       const apertureGeometry = new THREE.OctahedronGeometry(0.62, 0);
       const apertureMaterial = new THREE.MeshStandardMaterial({
-        color: 0x9b8cff,
+        color: 0xa77bff,
         roughness: 0.16,
         metalness: 0.62,
         transparent: true,
@@ -99,7 +99,7 @@ export function SeriesCore3D({ size = 200, className, animate = true, onFallback
       }
       particleGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
       const particleMaterial = new THREE.PointsMaterial({
-        color: 0x42d9ff,
+        color: 0x45e6ff,
         size: 0.026,
         transparent: true,
         opacity: 0.68,
@@ -110,10 +110,10 @@ export function SeriesCore3D({ size = 200, className, animate = true, onFallback
       scene.add(particles);
 
       scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-      const cyanLight = new THREE.PointLight(0x42d9ff, 2.4, 20);
+      const cyanLight = new THREE.PointLight(0x45e6ff, 2.4, 20);
       cyanLight.position.set(4, 3, 5);
       scene.add(cyanLight);
-      const violetLight = new THREE.PointLight(0x9b8cff, 2.2, 20);
+      const violetLight = new THREE.PointLight(0xa77bff, 2.2, 20);
       violetLight.position.set(-4, -2, 4);
       scene.add(violetLight);
 

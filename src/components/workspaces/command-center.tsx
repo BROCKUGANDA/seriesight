@@ -1,6 +1,7 @@
 "use client";
 
 import { SeriesCoreStage } from "@/components/fx/series-core-stage";
+import { NewYearBurst } from "@/components/fx/newyear-burst";
 
 import { useCallback, useEffect, useState } from "react";
 import { ApiClientError, apiFetch, apiPost } from "@/lib/api-client";
@@ -104,7 +105,9 @@ export function CommandCenter() {
   return (
     <div className="flex flex-col gap-6">
       {/* A. Header */}
-      <section className="relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] px-6 py-6 shadow-sm sm:px-8 sm:py-8">
+      <section className="game-panel relative overflow-hidden px-6 py-6 sm:px-8 sm:py-8">
+        <div aria-hidden="true" className="grid-floor pointer-events-none absolute inset-0" />
+        <NewYearBurst className="pointer-events-none absolute -right-20 -top-20 h-[340px] w-[340px] opacity-35" />
         <div className="pointer-events-none absolute -right-10 -top-10 opacity-40">
           <SeriesCoreStage size={200} />
         </div>
@@ -167,7 +170,7 @@ export function CommandCenter() {
             data.priorityInsights.length ? (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 {data.priorityInsights.map((insight) => (
-                  <article key={insight.id} className="flex flex-col gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-4">
+                  <article key={insight.id} className="game-card flex flex-col gap-2.5 rounded-lg p-4">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-violet)]">{insight.insightType.replace("-", " ")}</span>
                       <ConfidenceBadge strength={insight.metric.strength} />

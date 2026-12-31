@@ -5,7 +5,7 @@
  * No third-party logos (Cloud9 / Riot / JetBrains) are used anywhere here.
  */
 export function SeriesightSymbol({ size = 28, mono = false }: { size?: number; mono?: boolean }) {
-  const marks = ["var(--accent-cyan)", "var(--accent-green)", "var(--text-primary)", "var(--accent-indigo)", "var(--accent-violet)"];
+  const marks = ["var(--accent-cyan)", "var(--accent-gold)", "var(--text-primary)", "var(--accent-indigo)", "var(--accent-violet)"];
   return (
     <svg
       width={size}
@@ -42,7 +42,7 @@ export function SeriesightWordmark({ compact = false }: { compact?: boolean }) {
     <span className="inline-flex items-center gap-2.5 select-none">
       <SeriesightSymbol size={26} />
       <span className="flex flex-col leading-none">
-        <span className="font-semibold tracking-[0.18em] text-[15px] text-[var(--text-primary)]">
+        <span className="signal-text text-[15px] font-extrabold tracking-[0.16em]">
           Seriesight
         </span>
         {!compact && (

@@ -30,7 +30,7 @@ export function Panel({
     <section
       id={id}
       aria-label={title}
-      className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)]/80 backdrop-blur-sm ${className}`}
+      className={`game-panel rounded-xl ${className}`}
     >
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
@@ -112,7 +112,7 @@ export function StatTile({
   const toneCls =
     tone === "accent" ? "text-[var(--accent-cyan)]" : tone === "violet" ? "text-[var(--accent-violet)]" : tone === "warn" ? "text-[var(--accent-amber)]" : "text-[var(--text-primary)]";
   return (
-    <div className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/70 px-4 py-3 metric-in ${className}`}>
+    <div className={`game-card rounded-lg px-4 py-3 metric-in ${className}`}>
       <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
       <p className={`tnum mt-1 text-2xl font-semibold ${toneCls}`}>{value}</p>
       {(detail || evidenceId) && (
@@ -160,7 +160,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-1)]/50 px-8 py-12 text-center">
+    <div className="game-card flex flex-col items-center justify-center gap-3 rounded-xl border-dashed px-8 py-12 text-center">
       <SeriesMark />
       <p className="text-sm font-medium text-[var(--text-primary)]">{title}</p>
       <p className="max-w-sm text-xs leading-relaxed text-[var(--text-muted)]">{message}</p>

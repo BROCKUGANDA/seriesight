@@ -22,5 +22,5 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   if (!identity) redirect("/signin?next=/admin");
   if (!identity.isAdmin) redirect("/dashboard?access=admin_required");
 
-  return <div className="min-h-screen bg-[var(--bg-void)] text-[var(--text-primary)]">{children}</div>;
+  return <div className="min-h-screen bg-transparent text-[var(--text-primary)]">{children}</div>;
 }

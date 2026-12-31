@@ -6,7 +6,7 @@ import { CONTACT_EMAIL } from "@/lib/commercial";
 
 export function PricingPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-void)]">
+    <div className="flex min-h-screen flex-col bg-transparent">
       <SiteHeader />
       <main id="main" className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-16 pt-12 sm:px-6 sm:pt-16">
         <div className="mx-auto max-w-[820px] text-center">
@@ -22,11 +22,11 @@ export function PricingPage() {
         </div>
 
         <div className="mx-auto mt-10 grid max-w-[820px] gap-4 sm:grid-cols-2">
-          <a href="https://github.com/BROCKUGANDA/seriesight/blob/staging/LICENSE" target="_blank" rel="noreferrer" className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-6 transition-colors hover:border-[var(--accent-cyan)]">
+          <a href="https://github.com/BROCKUGANDA/seriesight/blob/staging/LICENSE" target="_blank" rel="noreferrer" className="game-card rounded-2xl p-6">
             <h2 className="text-lg font-semibold text-[var(--text-primary)]">Read the Apache-2.0 terms</h2>
             <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">The license permits use, modification and redistribution, including commercially, subject to its conditions.</p>
           </a>
-          <a href={`mailto:${CONTACT_EMAIL}?subject=Seriesight%20commercial%20license`} className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-6 transition-colors hover:border-[var(--accent-cyan)]">
+          <a href={`mailto:${CONTACT_EMAIL}?subject=Seriesight%20commercial%20license`} className="game-card rounded-2xl p-6">
             <h2 className="text-lg font-semibold text-[var(--text-primary)]">Ask about data-provider terms</h2>
             <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">Contact the maintainer about GRID or other data-provider licensing. This request is not a paid plan or an offer of service.</p>
           </a>

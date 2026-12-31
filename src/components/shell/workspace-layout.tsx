@@ -16,7 +16,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
 
   if (!hydrated) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-void)]">
+      <div className="flex min-h-screen items-center justify-center bg-transparent">
         <ApertureLoader />
       </div>
     );

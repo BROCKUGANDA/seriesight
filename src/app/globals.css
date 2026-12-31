@@ -7,8 +7,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-jetbrains-mono);
+  --font-mono: var(--font-jetbrains-mono);
   --color-sidebar: var(--surface-1);
   --color-sidebar-foreground: var(--text-secondary);
   --color-sidebar-border: var(--border-subtle);
@@ -60,40 +60,46 @@
 
 :root {
   color-scheme: dark;
-  /* Seriesight flagship dark foundation — the only theme */
-  --bg-void: #080C14;
-  --bg-primary: #0D1420;
-  --bg-secondary: #101A28;
-  --surface-1: #121D2B;
-  --surface-2: #182638;
-  --surface-3: #203247;
-  --surface-overlay: #263A50;
-  --border-subtle: #25364A;
-  --border-default: #31485E;
-  --border-active: #3D5D78;
-  --text-primary: #F2F6FC;
-  --text-secondary: #AAB9CB;
-  --text-tertiary: #8597AC;
-  --text-muted: #728399;
-  --text-disabled: #4D6076;
-  --accent-cyan: #42D9FF;
-  --accent-violet: #9B8CFF;
-  --accent-indigo: #627DFF;
-  --accent-amber: #F3BD69;
-  --accent-green: #55DBAA;
-  --accent-coral: #FF7488;
-  --accent-white: #EDF4FF;
-  --body-glow-1: rgba(66, 217, 255, 0.12);
-  --body-glow-2: rgba(155, 140, 255, 0.10);
-  --selection-bg: rgba(66, 217, 255, 0.30);
-  --signal-grad-1: #42D9FF;
-  --signal-grad-2: #627DFF;
-  --signal-grad-3: #9B8CFF;
-  --critical-grad-1: #FF7488;
-  --critical-grad-2: #F3BD69;
-  --signal-text-1: #42D9FF;
-  --signal-text-2: #627DFF;
-  --signal-text-3: #9B8CFF;
+  /* NEW YEAR ARENA — dark only. Cloud9-inspired cobalt/cyan + JetBrains violet. */
+  --bg-void: #040812;
+  --bg-primary: #071021;
+  --bg-secondary: #0A1730;
+  --surface-1: #0C1A31;
+  --surface-2: #11244A;
+  --surface-3: #17305F;
+  --surface-overlay: #1C3B75;
+  --border-subtle: #1C3357;
+  --border-default: #274872;
+  --border-active: #3E74B8;
+  --text-primary: #F4F8FF;
+  --text-secondary: #B6C9E8;
+  --text-tertiary: #8FA9CC;
+  --text-muted: #728EB8;
+  --text-disabled: #4C658C;
+  --accent-cyan: #45E6FF;
+  --accent-indigo: #2F6BFF;
+  --accent-violet: #A77BFF;
+  --accent-amber: #FFC857;
+  --accent-green: #39F2B2;
+  --accent-coral: #FF5C8A;
+  --accent-white: #F4F8FF;
+  --accent-gold: #FFD166;
+  --accent-magenta: #FF6BD6;
+  --body-glow-1: rgba(0, 174, 239, 0.26);
+  --body-glow-2: rgba(47, 107, 255, 0.26);
+  --body-glow-3: rgba(167, 123, 255, 0.20);
+  --selection-bg: rgba(69, 230, 255, 0.28);
+  --signal-grad-1: #45E6FF;
+  --signal-grad-2: #2F6BFF;
+  --signal-grad-3: #A77BFF;
+  --critical-grad-1: #FF5C8A;
+  --critical-grad-2: #FFC857;
+  --signal-text-1: #45E6FF;
+  --signal-text-2: #5A8BFF;
+  --signal-text-3: #C49BFF;
+  --ny-grad-1: #FFD166;
+  --ny-grad-2: #FF6BD6;
+  --ny-grad-3: #A77BFF;
 
   --background: var(--bg-primary);
   --foreground: var(--text-primary);
@@ -102,11 +108,13 @@
 
 body {
   background:
-    radial-gradient(ellipse at 20% 0%, var(--body-glow-1), transparent 42%),
-    radial-gradient(ellipse at 85% 20%, var(--body-glow-2), transparent 38%),
-    var(--bg-void);
+    radial-gradient(ellipse 74% 54% at 50% -8%, var(--body-glow-1), transparent 64%),
+    radial-gradient(ellipse 58% 50% at 100% 18%, var(--body-glow-2), transparent 66%),
+    radial-gradient(ellipse 55% 46% at 0% 82%, var(--body-glow-3), transparent 70%),
+    linear-gradient(180deg, var(--bg-void), var(--bg-primary) 55%, var(--bg-void));
+  background-attachment: fixed;
   color: var(--text-primary);
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   font-feature-settings: "tnum" 1;
   min-height: 100vh;
   /* Dynamic viewport avoids the mobile URL-bar jump; 100vh is the fallback. */
@@ -116,10 +124,18 @@ body {
   text-size-adjust: 100%;
 }
 
-.editorial-title {
-  font-family: var(--font-geist-sans), sans-serif;
+h1, h2, h3 {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+}
+
+.editorial-title {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.02;
+  text-wrap: balance;
 }
 
 ::selection {
@@ -182,26 +198,131 @@ body {
 }
 
 /* --------------------------- Signal gradients ---------------------------- */
+@keyframes gradient-drift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@keyframes ny-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 .signal-gradient {
-  background: linear-gradient(115deg, var(--signal-grad-1) 0%, var(--signal-grad-2) 50%, var(--signal-grad-3) 100%);
+  background: linear-gradient(115deg, var(--signal-grad-1) 0%, var(--signal-grad-2) 46%, var(--signal-grad-3) 100%);
+  box-shadow: 0 10px 34px rgba(47, 107, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 .series-gradient {
-  background: linear-gradient(90deg, var(--signal-grad-1) 0%, var(--signal-grad-2) 50%, var(--signal-grad-3) 100%);
+  background: linear-gradient(90deg, var(--signal-grad-1) 0%, var(--signal-grad-2) 46%, var(--signal-grad-3) 100%);
 }
 .critical-gradient {
   background: linear-gradient(120deg, var(--critical-grad-1) 0%, var(--critical-grad-2) 100%);
 }
-.signal-text {
-  background: linear-gradient(115deg, var(--signal-text-1) 0%, var(--signal-text-2) 50%, var(--signal-text-3) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
+.signal-text,
 .volt-text {
-  background: linear-gradient(115deg, var(--signal-text-1) 0%, var(--signal-text-2) 50%, var(--signal-text-3) 100%);
+  background: linear-gradient(115deg, var(--signal-text-1) 0%, var(--signal-text-2) 46%, var(--signal-text-3) 100%);
+  background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: gradient-drift 10s ease-in-out infinite;
+}
+.newyear-text {
+  background: linear-gradient(105deg, var(--ny-grad-1) 0%, #FF9AAE 34%, var(--ny-grad-2) 66%, var(--ny-grad-3) 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradient-drift 8s ease-in-out infinite;
+}
+
+/* --------------------- New Year arena surfaces & utilities ------------------ */
+.game-panel {
+  position: relative;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(17, 36, 74, 0.82), rgba(7, 16, 33, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 50px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.game-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--accent-cyan) 24%, var(--accent-indigo) 50%, var(--accent-violet) 76%, transparent);
+  opacity: 0.78;
+  pointer-events: none;
+}
+.game-card {
+  position: relative;
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(155deg, rgba(17, 36, 74, 0.72), rgba(7, 16, 33, 0.9));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 36px rgba(0, 0, 0, 0.22);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease-out, box-shadow 180ms ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  .game-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--border-active);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 1px rgba(69, 230, 255, 0.12), 0 22px 54px rgba(0, 0, 0, 0.34);
+  }
+}
+.game-input {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: rgba(7, 16, 33, 0.75);
+  color: var(--text-primary);
+  padding: 9px 11px;
+  font-size: 13px;
+  transition: border-color 160ms ease-out, box-shadow 160ms ease-out, background 160ms ease-out;
+}
+.game-input::placeholder {
+  color: var(--text-muted);
+}
+.game-input:focus {
+  outline: none;
+  border-color: var(--accent-cyan);
+  background: rgba(12, 26, 49, 0.95);
+  box-shadow: 0 0 0 3px rgba(69, 230, 255, 0.16);
+}
+.newyear-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0.35rem 0.8rem;
+  color: var(--accent-gold);
+  background:
+    linear-gradient(var(--bg-void), var(--bg-void)) padding-box,
+    linear-gradient(110deg, var(--accent-gold), var(--accent-magenta), var(--accent-cyan)) border-box;
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.ny-2026 {
+  font-weight: 800;
+  font-size: clamp(10rem, 30vw, 30rem);
+  line-height: 0.72;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(69, 230, 255, 0.16);
+  pointer-events: none;
+  user-select: none;
+}
+.ny-burst {
+  animation: ny-spin 40s linear infinite;
+  transform-origin: center;
+}
+.shell-glass {
+  background: rgba(4, 8, 18, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.game-divider {
+  background: linear-gradient(90deg, transparent, var(--accent-cyan) 20%, var(--accent-indigo) 50%, var(--accent-violet) 80%, transparent);
 }
 
 /* ------------------------------ Loaders ---------------------------------- */
@@ -219,7 +340,7 @@ body {
   inset-block: 0;
   left: 0;
   width: 30%;
-  background: linear-gradient(90deg, transparent, rgba(66, 217, 255, 0.65), rgba(155, 140, 255, 0.48), transparent);
+  background: linear-gradient(90deg, transparent, rgba(69, 230, 255, 0.68), rgba(167, 123, 255, 0.52), transparent);
   animation: signal-sweep 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
@@ -297,7 +418,7 @@ body {
   inset: -1px;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(115deg, rgba(66, 217, 255, 0.7), rgba(98, 125, 255, 0.5), rgba(155, 140, 255, 0.7));
+  background: linear-gradient(115deg, rgba(69, 230, 255, 0.72), rgba(47, 107, 255, 0.5), rgba(167, 123, 255, 0.72));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -323,8 +444,8 @@ body {
 }
 
 @keyframes pick-confirm {
-  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(66, 217, 255, 0.6); }
-  50% { transform: scale(1.04); box-shadow: 0 0 0 10px rgba(66, 217, 255, 0); }
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(69, 230, 255, 0.6); }
+  50% { transform: scale(1.04); box-shadow: 0 0 0 10px rgba(69, 230, 255, 0); }
   100% { transform: scale(1); }
 }
 .pick-confirm {
@@ -349,8 +470,8 @@ body {
 }
 
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(66, 217, 255, 0.35); }
-  50% { box-shadow: 0 0 22px 2px rgba(66, 217, 255, 0.22); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(69, 230, 255, 0.35); }
+  50% { box-shadow: 0 0 22px 2px rgba(69, 230, 255, 0.22); }
 }
 .pulse-glow {
   animation: pulse-glow 2.6s ease-in-out infinite;
@@ -371,7 +492,7 @@ body {
   bottom: 0;
   left: 0;
   width: 34%;
-  background: linear-gradient(90deg, transparent, rgba(245, 247, 251, 0.14), transparent);
+  background: linear-gradient(90deg, transparent, rgba(69, 230, 255, 0.16), transparent);
   transform: translateX(-120%) skewX(-18deg);
   pointer-events: none;
 }
@@ -393,8 +514,8 @@ body {
 /* Arena grid floor + scanline overlays for hero surfaces */
 .grid-floor {
   background-image:
-    linear-gradient(rgba(66, 217, 255, 0.065) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(155, 140, 255, 0.035) 1px, transparent 1px);
+    linear-gradient(rgba(69, 230, 255, 0.085) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(47, 107, 255, 0.065) 1px, transparent 1px);
   background-size: 44px 44px;
   -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), transparent 78%);
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), transparent 78%);
@@ -440,15 +561,15 @@ body {
 /* Volt glow ring for featured cards */
 .glow-volt {
   box-shadow:
-    0 0 0 1px rgba(66, 217, 255, 0.18),
-    0 0 24px rgba(66, 217, 255, 0.08),
-    0 12px 32px rgba(8, 12, 20, 0.35);
+    0 0 0 1px rgba(69, 230, 255, 0.2),
+    0 0 28px rgba(47, 107, 255, 0.14),
+    0 12px 32px rgba(4, 8, 18, 0.4);
 }
 .glow-plasma {
   box-shadow:
-    0 0 0 1px rgba(155, 140, 255, 0.16),
-    0 0 24px rgba(155, 140, 255, 0.06),
-    0 12px 32px rgba(8, 12, 20, 0.30);
+    0 0 0 1px rgba(167, 123, 255, 0.2),
+    0 0 28px rgba(167, 123, 255, 0.1),
+    0 12px 32px rgba(4, 8, 18, 0.35);
 }
 
 /* Navigation underline */
@@ -492,9 +613,9 @@ body {
 
 /* Integration bus node: quiet attention pulse on the Hub seam map */
 @keyframes bus-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(66, 217, 255, 0.22); }
-  60% { box-shadow: 0 0 0 8px rgba(66, 217, 255, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(66, 217, 255, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(69, 230, 255, 0.22); }
+  60% { box-shadow: 0 0 0 8px rgba(69, 230, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(69, 230, 255, 0); }
 }
 .pulse-border {
   animation: bus-pulse 2.6s ease-out infinite;
@@ -521,21 +642,29 @@ body {
   width: 100%;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
+  background: rgba(7, 16, 33, 0.75);
   padding: 8px 10px;
   font-size: 13px;
   color: var(--text-primary);
+  transition: border-color 160ms ease-out, box-shadow 160ms ease-out, background 160ms ease-out;
+}
+.cfg-select:focus,
+.cfg-select-wrap select:focus {
+  outline: none;
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 0 3px rgba(69, 230, 255, 0.16);
 }
 .ctrl-btn {
   border-radius: 6px;
-  border: 1px solid var(--border-active);
-  background: var(--surface-2);
+  border: 1px solid var(--border-default);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface-1));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   padding: 10px 14px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-primary);
   min-height: 44px; /* WCAG 2.5.8 / bench-side touch comfort */
-  transition: border-color 120ms ease-out, background 120ms ease-out;
+  transition: border-color 120ms ease-out, background 120ms ease-out, box-shadow 120ms ease-out;
 }
 @media (pointer: fine) {
   .ctrl-btn {
@@ -545,6 +674,7 @@ body {
 }
 .ctrl-btn:hover:not(:disabled) {
   border-color: var(--accent-cyan);
+  box-shadow: 0 0 18px rgba(69, 230, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .ctrl-btn:disabled {
   opacity: 0.4;

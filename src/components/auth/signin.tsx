@@ -8,6 +8,7 @@ import { useState, type FormEvent } from "react";
 import { useAuthStore } from "@/store/auth";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
 import { SeriesCore, SeriesightWordmark } from "@/components/brand/logo";
+import { NewYearBurst } from "@/components/fx/newyear-burst";
 import { Tilt3D, Magnetic } from "@/components/fx/motion";
 import { useAppRoute } from "@/hooks/use-app-route";
 import { isWorkspaceRoute } from "@/lib/workspace-routes";
@@ -96,6 +97,7 @@ export function SignInScreen() {
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
       {/* Editorial backdrop and restrained brand mark */}
       <div aria-hidden="true" className="grid-floor pointer-events-none absolute inset-0" />
+      <NewYearBurst className="pointer-events-none absolute left-1/2 top-1/2 h-[760px] w-[760px] -translate-x-1/2 -translate-y-1/2 opacity-30" />
       <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-25">
         <div className="float-y relative h-[420px] w-[420px]">
           <div className="aperture-ring-1 absolute inset-0 rounded-full border border-[var(--accent-cyan)]/30" />
@@ -117,7 +119,8 @@ export function SignInScreen() {
             <SeriesightWordmark />
           </button>
           <Tilt3D className="mt-8 w-fit" max={10}>
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)]/70 p-6 backdrop-blur glow-plasma">
+            <div className="game-panel rounded-2xl p-6 glow-plasma">
+              <span className="newyear-badge mb-4 inline-flex">NEW YEAR 2026 · NEW SERIES</span>
               <SeriesCore size={56} />
               <h1 className="editorial-title mt-4 text-3xl tracking-tight text-[var(--text-primary)] sm:text-4xl">
                 The series, <span className="volt-text">in focus.</span>
@@ -144,15 +147,15 @@ export function SignInScreen() {
           initial={{ opacity: 0, y: 22 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)]/85 p-6 backdrop-blur sm:p-8 scanlines"
+          className="game-panel rounded-2xl p-6 sm:p-8 scanlines"
         >
           <p className="font-mono text-[11px] uppercase tracking-[0.24em] text-[var(--accent-cyan)]">Coach workspace</p>
           <h2 className="mt-2 text-xl font-semibold text-[var(--text-primary)]">{register ? "Create an invited coach account" : "Sign in to Seriesight"}</h2>
           <form onSubmit={onCoach} className="mt-4 space-y-3">
-            {register && <label className="block text-sm">Name<input name="name" required maxLength={80} autoComplete="name" className="mt-1 w-full rounded border p-2" /></label>}
-            <label className="block text-sm">Email<input name="email" type="email" required maxLength={254} autoComplete="username" className="mt-1 w-full rounded border p-2" /></label>
-            <label className="block text-sm">Password<input name="password" type="password" required minLength={register ? 12 : 1} maxLength={128} autoComplete={register ? "new-password" : "current-password"} className="mt-1 w-full rounded border p-2" /></label>
-            {register && <label className="block text-sm">Coach invitation code<input name="inviteCode" type="password" required maxLength={256} autoComplete="off" className="mt-1 w-full rounded border p-2" /></label>}
+            {register && <label className="block text-sm">Name<input name="name" required maxLength={80} autoComplete="name" className="game-input mt-1 w-full" /></label>}
+            <label className="block text-sm">Email<input name="email" type="email" required maxLength={254} autoComplete="username" className="game-input mt-1 w-full" /></label>
+            <label className="block text-sm">Password<input name="password" type="password" required minLength={register ? 12 : 1} maxLength={128} autoComplete={register ? "new-password" : "current-password"} className="game-input mt-1 w-full" /></label>
+            {register && <label className="block text-sm">Coach invitation code<input name="inviteCode" type="password" required maxLength={256} autoComplete="off" className="game-input mt-1 w-full" /></label>}
             <button type="submit" disabled={busy} className="signal-gradient min-h-11 w-full rounded-xl px-4 font-bold text-[var(--bg-void)] disabled:opacity-50">{busy ? "Please wait…" : register ? "Create private workspace" : "Sign in"}</button>
           </form>
           <button type="button" disabled={busy} onClick={() => setRegister(!register)} className="my-3 text-sm text-[var(--accent-cyan)] hover:underline">{register ? "Already have an account? Sign in" : "Have an invitation? Create account"}</button>
@@ -167,18 +170,18 @@ export function SignInScreen() {
             {recovery !== "none" && (
               <form onSubmit={onRecovery} className="mt-3 space-y-2">
                 {recovery === "request" ? (
-                  <label className="block text-xs">Email<input name="email" type="email" required className="mt-1 w-full rounded border p-2" /></label>
+                  <label className="block text-xs">Email<input name="email" type="email" required className="game-input mt-1 w-full" /></label>
                 ) : (
-                  <label className="block text-xs">Token from your email<input name="token" required pattern="[a-f0-9]{64}" className="mt-1 w-full rounded border p-2 font-mono text-[11px]" /></label>
+                  <label className="block text-xs">Token from your email<input name="token" required pattern="[a-f0-9]{64}" className="game-input mt-1 w-full font-mono text-[11px]" /></label>
                 )}
-                {recovery === "confirm" && <label className="block text-xs">New password<input name="password" type="password" required minLength={12} className="mt-1 w-full rounded border p-2" /></label>}
+                {recovery === "confirm" && <label className="block text-xs">New password<input name="password" type="password" required minLength={12} className="game-input mt-1 w-full" /></label>}
                 <button type="submit" disabled={busy} className="ctrl-btn">Send request</button>
               </form>
             )}
             {recoveryMessage && <p role="status" className="mt-2 text-xs text-[var(--accent-green)]">{recoveryMessage}</p>}
           </div>
 
-          {error && <p role="alert" className="my-3 text-sm text-red-400">{error}</p>}
+          {error && <p role="alert" className="my-3 text-sm text-[var(--accent-coral)]">{error}</p>}
           <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
             Or explore independently authored sample data without registering. Each demo gets a separate sandbox, not access to coach workspaces.
           </p>

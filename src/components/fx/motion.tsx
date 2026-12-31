@@ -67,7 +67,7 @@ export function Tilt3D({
           className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-300 hover:opacity-100"
           style={{
             background:
-              "radial-gradient(320px circle at var(--glare-x, 50%) var(--glare-y, 50%), rgba(245,247,251,0.10), transparent 62%)",
+              "radial-gradient(320px circle at var(--glare-x, 50%) var(--glare-y, 50%), rgba(69,230,255,0.16), transparent 62%)",
           }}
         />
       )}

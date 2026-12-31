@@ -101,7 +101,8 @@ export function AdminConsole() {
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-[1400px] flex-col px-4 py-6 sm:px-6 lg:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
+      <header className="relative flex flex-wrap items-center justify-between gap-4 pb-5">
+        <div aria-hidden="true" className="game-divider absolute inset-x-0 bottom-0 h-px" />
         <div className="flex items-center gap-4">
           <Link href="/" aria-label="Seriesight home">
             <SeriesightWordmark />
@@ -158,7 +159,7 @@ export function AdminConsole() {
           <>
             <section aria-label="Platform metrics" className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {STAT_CARDS.map((card) => (
-                <div key={card.key} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-4">
+                <div key={card.key} className="game-card rounded-xl p-4">
                   <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{card.label}</p>
                   <p className="tnum mt-1 text-3xl font-semibold" style={{ color: card.tone }}>
                     {metrics[card.key as keyof typeof metrics] as number}
@@ -169,27 +170,27 @@ export function AdminConsole() {
             </section>
 
             <section className="mt-4 grid gap-3 md:grid-cols-3">
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-4">
+              <div className="game-card rounded-xl p-4">
                 <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Draft activity</p>
                 <p className="tnum mt-2 text-sm text-[var(--text-secondary)]">
                   <span className="font-semibold text-[var(--text-primary)]">{overview.totals.activeDraftSessions}</span> active ·{" "}
                   <span className="font-semibold text-[var(--text-primary)]">{overview.totals.completedDraftSessions}</span> completed
                 </p>
               </div>
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-4">
+              <div className="game-card rounded-xl p-4">
                 <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Leads</p>
                 <p className="tnum mt-2 text-sm text-[var(--text-secondary)]">
                   <span className="font-semibold text-[var(--text-primary)]">{overview.totals.newLeads}</span> new ·{" "}
                   <span className="font-semibold text-[var(--text-primary)]">{overview.totals.leadsLast7Days}</span> in the last 7 days
                 </p>
               </div>
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-4">
+              <div className="game-card rounded-xl p-4">
                 <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Integration outbox</p>
                 <p className="tnum mt-2 text-sm text-[var(--text-secondary)]">{metrics.integrationSummary}</p>
               </div>
             </section>
 
-            <section className="mt-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)]">
+            <section className="game-panel mt-6 rounded-xl">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3">
                 <div>
                   <h2 className="text-base font-semibold text-[var(--text-primary)]">Accounts and roles</h2>
