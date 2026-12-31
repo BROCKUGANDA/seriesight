@@ -9,6 +9,7 @@
  * the fallback keeps safe labels if it is not.
  */
 import type { Champion, DamageClass, Role } from "@/domain/types";
+import { CHAMPION_SUPPLEMENT } from "@/fixtures/champion-supplement";
 
 type TraitVec = [
   engage: number | null,
@@ -46,7 +47,7 @@ function champ(
   };
 }
 
-export const CHAMPIONS: Champion[] = [
+const CURATED_CHAMPIONS: Champion[] = [
   // TOP
   champ("aatrox", "Aatrox", "TOP", [], "physical", [70, 20, 75, 55, 80, 0, 55, 45, 40, 50]),
   champ("gnar", "Gnar", "TOP", [], "physical", [75, 30, 65, 70, 65, 20, 60, 55, 35, 55]),
@@ -134,6 +135,8 @@ export const CHAMPIONS: Champion[] = [
   champ("taric", "Taric", "SUPPORT", [], "physical", [45, 60, 75, 60, 30, 35, 50, 45, 20, 55]),
   champ("zilean", "Zilean", "SUPPORT", ["MID"], "magic", [20, 75, 20, 55, 5, 70, 60, 45, 15, 40]),
 ];
+
+export const CHAMPIONS: Champion[] = [...CURATED_CHAMPIONS, ...CHAMPION_SUPPLEMENT];
 
 export const CHAMPION_INDEX: Map<string, Champion> = new Map(CHAMPIONS.map((c) => [c.id, c]));
 

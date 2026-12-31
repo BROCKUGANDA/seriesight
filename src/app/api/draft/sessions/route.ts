@@ -11,8 +11,8 @@ export const GET = handler(async (req) => {
 });
 
 const createSchema = z.object({
-  opponentTeamId: z.string().min(2).max(8),
-  ourTeamId: z.string().min(2).max(8).optional(),
+  opponentTeamId: z.string().min(2).max(64),
+  ourTeamId: z.string().min(2).max(64).optional(),
   format: z.enum(["BO1", "BO3", "BO5"]),
   rulesetId: z.string().min(3).max(40).optional(),
   customSequence: z.array(z.object({

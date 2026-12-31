@@ -1,0 +1,120 @@
+import type { Champion, DamageClass, Role } from "@/domain/types";
+
+/**
+ * Full-roster supplement for GRID/Data Dragon champions not in the curated 80.
+ * Generated from Data Dragon 16.24.1. Roles are inferred from Data Dragon tags
+ * (first tag wins; remaining tags become flex roles) and damage class from attack
+ * vs magic info. Traits stay null so composition scores exclude unknown dimensions
+ * instead of inventing them; curated profiles keep their authored vectors.
+ */
+const ROLE_BY_TAG: Record<string, Role> = {
+  Fighter: "TOP", Tank: "TOP", Marksman: "BOT", Support: "SUPPORT", Mage: "MID", Assassin: "MID",
+};
+type Row = [id: string, displayName: string, key: number, tags: string[], attack: number, magic: number];
+const ROWS: Row[] = [
+  ["annie", "Annie", 1, ["Mage","Support"], 2, 10],
+  ["olaf", "Olaf", 2, ["Fighter","Tank"], 9, 3],
+  ["galio", "Galio", 3, ["Tank","Mage"], 1, 6],
+  ["urgot", "Urgot", 6, ["Fighter","Tank"], 8, 3],
+  ["vladimir", "Vladimir", 8, ["Mage","Fighter"], 2, 8],
+  ["fiddlesticks", "Fiddlesticks", 9, ["Mage","Support"], 2, 9],
+  ["kayle", "Kayle", 10, ["Marksman","Mage"], 6, 7],
+  ["masteryi", "Master Yi", 11, ["Fighter","Assassin"], 10, 2],
+  ["ryze", "Ryze", 13, ["Mage"], 2, 10],
+  ["sivir", "Sivir", 15, ["Marksman"], 9, 1],
+  ["soraka", "Soraka", 16, ["Support","Mage"], 2, 7],
+  ["teemo", "Teemo", 17, ["Marksman","Mage"], 5, 7],
+  ["tristana", "Tristana", 18, ["Marksman","Assassin"], 9, 5],
+  ["warwick", "Warwick", 19, ["Fighter","Tank"], 9, 3],
+  ["nunu", "Nunu & Willump", 20, ["Tank","Mage"], 4, 7],
+  ["missfortune", "Miss Fortune", 21, ["Marksman","Mage"], 8, 5],
+  ["tryndamere", "Tryndamere", 23, ["Fighter","Assassin"], 10, 2],
+  ["morgana", "Morgana", 25, ["Support","Mage"], 1, 8],
+  ["singed", "Singed", 27, ["Tank","Mage"], 4, 7],
+  ["evelynn", "Evelynn", 28, ["Assassin","Mage"], 4, 7],
+  ["twitch", "Twitch", 29, ["Marksman","Assassin"], 9, 3],
+  ["karthus", "Karthus", 30, ["Mage"], 2, 10],
+  ["chogath", "Cho'Gath", 31, ["Tank","Mage"], 3, 7],
+  ["amumu", "Amumu", 32, ["Tank","Support"], 2, 8],
+  ["rammus", "Rammus", 33, ["Tank"], 4, 5],
+  ["shaco", "Shaco", 35, ["Assassin"], 8, 6],
+  ["drmundo", "Dr. Mundo", 36, ["Tank","Fighter"], 5, 6],
+  ["kassadin", "Kassadin", 38, ["Assassin","Mage"], 3, 8],
+  ["irelia", "Irelia", 39, ["Fighter","Assassin"], 7, 5],
+  ["janna", "Janna", 40, ["Support","Mage"], 3, 7],
+  ["gangplank", "Gangplank", 41, ["Fighter"], 7, 4],
+  ["veigar", "Veigar", 45, ["Mage"], 2, 10],
+  ["trundle", "Trundle", 48, ["Fighter","Tank"], 7, 2],
+  ["swain", "Swain", 50, ["Mage","Support"], 2, 9],
+  ["blitzcrank", "Blitzcrank", 53, ["Tank","Support"], 4, 5],
+  ["katarina", "Katarina", 55, ["Assassin","Mage"], 4, 9],
+  ["monkeyking", "Wukong", 62, ["Fighter","Tank"], 8, 2],
+  ["brand", "Brand", 63, ["Mage","Support"], 2, 9],
+  ["vayne", "Vayne", 67, ["Marksman","Assassin"], 10, 1],
+  ["cassiopeia", "Cassiopeia", 69, ["Mage"], 2, 9],
+  ["skarner", "Skarner", 72, ["Tank","Fighter"], 7, 5],
+  ["heimerdinger", "Heimerdinger", 74, ["Mage","Support"], 2, 8],
+  ["nasus", "Nasus", 75, ["Fighter","Tank"], 7, 6],
+  ["udyr", "Udyr", 77, ["Fighter","Tank"], 8, 4],
+  ["gragas", "Gragas", 79, ["Fighter","Mage"], 4, 6],
+  ["pantheon", "Pantheon", 80, ["Fighter","Assassin"], 9, 3],
+  ["mordekaiser", "Mordekaiser", 82, ["Fighter","Mage"], 4, 7],
+  ["yorick", "Yorick", 83, ["Fighter","Tank"], 6, 4],
+  ["garen", "Garen", 86, ["Fighter","Tank"], 7, 1],
+  ["leona", "Leona", 89, ["Tank","Support"], 4, 3],
+  ["malzahar", "Malzahar", 90, ["Mage"], 2, 9],
+  ["talon", "Talon", 91, ["Assassin"], 9, 1],
+  ["riven", "Riven", 92, ["Fighter","Assassin"], 8, 1],
+  ["kogmaw", "Kog'Maw", 96, ["Marksman","Mage"], 8, 5],
+  ["lux", "Lux", 99, ["Mage","Support"], 2, 9],
+  ["xerath", "Xerath", 101, ["Mage","Support"], 1, 10],
+  ["shyvana", "Shyvana", 102, ["Fighter","Tank"], 8, 3],
+  ["fizz", "Fizz", 105, ["Assassin","Fighter"], 6, 7],
+  ["rengar", "Rengar", 107, ["Assassin","Fighter"], 7, 2],
+  ["hecarim", "Hecarim", 120, ["Fighter","Tank"], 8, 4],
+  ["khazix", "Kha'Zix", 121, ["Assassin"], 9, 3],
+  ["darius", "Darius", 122, ["Fighter","Tank"], 9, 1],
+  ["jayce", "Jayce", 126, ["Fighter","Marksman"], 8, 3],
+  ["lissandra", "Lissandra", 127, ["Mage"], 2, 8],
+  ["diana", "Diana", 131, ["Fighter","Assassin"], 7, 8],
+  ["quinn", "Quinn", 133, ["Marksman","Assassin"], 9, 2],
+  ["kayn", "Kayn", 141, ["Fighter","Assassin"], 10, 1],
+  ["zoe", "Zoe", 142, ["Mage"], 1, 8],
+  ["zac", "Zac", 154, ["Tank","Fighter"], 3, 7],
+  ["yasuo", "Yasuo", 157, ["Fighter","Assassin"], 8, 4],
+  ["velkoz", "Vel'Koz", 161, ["Mage","Support"], 2, 10],
+  ["akshan", "Akshan", 166, ["Marksman","Assassin"], 0, 0],
+  ["belveth", "Bel'Veth", 200, ["Fighter"], 4, 7],
+  ["briar", "Briar", 233, ["Fighter","Assassin"], 9, 3],
+  ["zed", "Zed", 238, ["Assassin"], 9, 1],
+  ["ekko", "Ekko", 245, ["Assassin","Mage"], 5, 7],
+  ["qiyana", "Qiyana", 246, ["Assassin"], 0, 4],
+  ["nami", "Nami", 267, ["Support","Mage"], 4, 7],
+  ["yuumi", "Yuumi", 350, ["Support","Mage"], 5, 8],
+  ["illaoi", "Illaoi", 420, ["Fighter","Tank"], 8, 3],
+  ["reksai", "Rek'Sai", 421, ["Fighter","Tank"], 8, 2],
+  ["yone", "Yone", 777, ["Fighter","Assassin"], 8, 4],
+  ["ambessa", "Ambessa", 799, ["Fighter","Assassin"], 9, 0],
+  ["mel", "Mel", 800, ["Mage","Support"], 2, 9],
+  ["yunara", "Yunara", 804, ["Marksman"], 9, 0],
+  ["locke", "Locke", 805, ["Assassin","Mage"], 6, 2],
+  ["sett", "Sett", 875, ["Fighter","Tank"], 8, 1],
+  ["lillia", "Lillia", 876, ["Fighter","Mage"], 0, 10],
+  ["aurora", "Aurora", 893, ["Mage","Assassin"], 3, 8],
+  ["smolder", "Smolder", 901, ["Marksman","Mage"], 8, 5],
+  ["zaahen", "Zaahen", 904, ["Fighter"], 8, 1],
+  ["hwei", "Hwei", 910, ["Mage","Support"], 7, 8],
+  ["naafiri", "Naafiri", 950, ["Assassin","Fighter"], 9, 0],
+];
+
+export const CHAMPION_SUPPLEMENT: Champion[] = ROWS.map(([id, displayName, key, tags, attack, magic]) => {
+  const roles = tags.map((tag) => ROLE_BY_TAG[tag]).filter((role): role is Role => Boolean(role));
+  const primaryRole: Role = roles[0] ?? "MID";
+  const flexRoles = [...new Set(roles.slice(1))].filter((role) => role !== primaryRole);
+  const damageClass: DamageClass = magic > attack + 1 ? "magic" : attack > magic + 1 ? "physical" : "mixed";
+  return {
+    id, key, canonicalName: id, displayName, primaryRole, flexRoles, damageClass,
+    traits: { engage: null, disengage: null, frontline: null, crowdControl: null, physicalDamage: null, magicDamage: null, scaling: null, siege: null, pickPotential: null, objectiveControl: null },
+    metadataSource: "curated-fallback",
+  };
+});
