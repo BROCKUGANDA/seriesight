@@ -45,6 +45,19 @@ describe("API response envelope", () => {
     expect(json.error.recovery).toBeTruthy();
     expect(json.meta.requestId).toBeTruthy();
   });
+
+  it("rejects draft session creation without rulesetId or customSequence", async () => {
+    const req = new NextRequest("http://localhost:3000/api/draft/sessions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ opponentTeamId: "NVX", format: "BO5" }),
+    });
+    const res = await sessionsPOST(req);
+    const json = await res.json();
+    expect(res.status).toBe(400);
+    expect(json.error.code).toBe("VALIDATION_ERROR");
+    expect(json.error.message).toBeTruthy();
+  });
 });
 
 describe("dashboard metric evidence", () => {

@@ -105,7 +105,7 @@ docker logs --tail 20 seriesight-tunnel                      # Registered tunnel
 docker ps --filter name=seriesight
 ```
 
-- Open `https://seriesight.aiazimara.com/#/signin` → **Enter fixture demo**
+- Open `https://seriesight.aiazimara.com/signin` → **Enter fixture demo**
   (no account, email, or GRID key). Data Sources shows the honest
   `GRID_CREDENTIAL_MISSING` state without a key.
 - If `REQUIRE_EMAIL_VERIFICATION=true` but Resend/sender is not configured,

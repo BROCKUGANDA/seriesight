@@ -42,7 +42,7 @@ Locally observed IDE activity during the build (not committed, because it is mac
 **Judge checklist inside WebStorm**
 
 1. Open the repository; run `bun install --frozen-lockfile` once.
-2. Pick **Dev - Next.js** in the Run widget and open `http://localhost:3000/#/signin`.
+2. Pick **Dev - Next.js** in the Run widget and open `http://localhost:3000/signin`.
 3. Run **Test - Vitest**, **Typecheck - tsc**, **Lint - ESLint**, then **Verify - all gates** from the same widget.
 4. Read `.junie/guidelines.md` to see the constraints every change is held to.
 5. Attach the SQLite file in DataGrip and inspect `stateVersion` while playing a draft.

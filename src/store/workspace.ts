@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import type { DraftSession } from "@/domain/types";
-import type { WorkspaceRoute } from "@/hooks/use-hash-route";
+import type { WorkspaceRoute } from "@/lib/workspace-routes";
 
 export interface EvidenceDrawerState {
   open: boolean;

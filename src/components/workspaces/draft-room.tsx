@@ -12,19 +12,19 @@ import { Panel, EmptyState, SkeletonBlock, ErrorState, EvidenceChip } from "@/co
 import { ROLE_GLYPHS, PickGlyph, BanGlyph, HardFearlessGlyph, SoftFearlessGlyph, CompositionGlyph, ConfidenceGlyph, SeriesGlyph } from "@/components/icons/seriesight-icons";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
-import type { Champion, DraftGameState, DraftSession, Recommendation, CompositionProfile, Role, Side } from "@/domain/types";
+import type { Champion, DraftGameState, DraftRulesetAction, DraftSession, Recommendation, CompositionProfile, Role, Side } from "@/domain/types";
 import { ALL_ROLES } from "@/domain/types";
 import { getChampion } from "@/fixtures/champions";
 import { formatPct } from "@/domain/analytics/stats";
 import { WinProbability } from "@/components/workspaces/win-probability";
+import { STANDARD_SEQUENCE, buildCustomRuleset } from "@/domain/draft/rulesets";
+import { ChampionPoolPicker, DraftSequenceEditor } from "@/components/workspaces/draft-config-extras";
 
 interface ChampionCatalogue { champions: Champion[]; metadataVersion: string; metadataSource: string; warnings: string[] }
 interface RecommendationsPayload { picks: Recommendation[]; bans: Recommendation[]; alternatives: CompositionProfile[] }
 interface ActionResult { session: DraftSession; availability: Record<string, { available: boolean; reasons: { kind: string; detail: string }[] }>; progress: { applied: number; total: number; pct: number } }
 interface TeamRow { id: string; shortName: string; name: string; isOurTeam: boolean }
 
-const SEQUENCE_LABEL = ["B", "R", "B", "R", "B", "R", "B", "R", "R", "B", "R", "B", "R", "B", "B", "R", "R", "B", "B", "R"];
-const SEQUENCE_TYPE = ["ban", "ban", "ban", "ban", "ban", "ban", "pick", "pick", "pick", "pick", "ban", "ban", "ban", "ban", "pick", "pick", "pick", "pick", "pick", "pick"];
 
 export function DraftRoom() {
   const activeSession = useWorkspaceStore((s) => s.activeSession);
@@ -44,6 +44,9 @@ export function DraftRoom() {
   const [cfgMode, setCfgMode] = useState<"none" | "hard" | "soft">("hard");
   const [cfgScope, setCfgScope] = useState<"both" | "own">("both");
   const [cfgSide, setCfgSide] = useState<Side>("BLUE");
+  const [cfgCustom, setCfgCustom] = useState(false);
+  const [cfgSequence, setCfgSequence] = useState<DraftRulesetAction[]>(() => STANDARD_SEQUENCE.map((slot) => ({ ...slot })));
+  const [cfgPool, setCfgPool] = useState<string[] | null>(null);
   // board
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<Role | "all">("all");
@@ -92,11 +95,25 @@ export function DraftRoom() {
 
   const session = activeSession;
   const game = session?.games.find((g) => g.gameNumber === session.currentGame) ?? null;
+  const sequence = session?.ruleset?.actionSequence ?? STANDARD_SEQUENCE;
   const recsLoading = Boolean(session && !recs && !recsError);
   const opponentTeams = teams.filter((team) => team.id !== cfgOurTeam);
+  const effectivePool = cfgPool ?? (catalogue?.champions.map((champion) => champion.id) ?? []);
+  const builtInId = cfgMode === "none" ? `std-${cfgFormat.toLowerCase()}` : `ff-${cfgMode}-${cfgFormat.toLowerCase()}`;
+  const customSequenceValid = (() => {
+    if (!cfgCustom) return true;
+    try {
+      buildCustomRuleset({ format: cfgFormat, mode: cfgMode, scope: cfgMode === "none" ? "own" : cfgScope, sequence: cfgSequence });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  const poolTooSmall = Boolean(catalogue && effectivePool.length < 20);
+  const poolReady = Boolean(catalogue && effectivePool.length >= 20);
   const missingRoleCount = game ? [...game.blue.picks, ...game.red.picks].filter((pick) => !pick.role).length : 0;
-  const finalizeBlocker = game && game.actions.length < SEQUENCE_TYPE.length
-    ? `Lock all ${SEQUENCE_TYPE.length} actions first.`
+  const finalizeBlocker = game && game.actions.length < sequence.length
+    ? `Lock all ${sequence.length} actions first.`
     : missingRoleCount > 0
       ? `Assign roles to ${missingRoleCount} remaining pick${missingRoleCount === 1 ? "" : "s"}.`
       : null;
@@ -121,12 +138,14 @@ export function DraftRoom() {
     setBusy(true);
     setError(null);
     try {
-      const rulesetId = cfgMode === "none" ? `std-${cfgFormat.toLowerCase()}` : `ff-${cfgMode}-${cfgFormat.toLowerCase()}`;
       const s = await apiPost<DraftSession>("/api/draft/sessions", {
         opponentTeamId: cfgOpponent,
         ourTeamId: cfgOurTeam,
         format: cfgFormat,
-        rulesetId,
+        rulesetId: cfgCustom ? "custom" : builtInId,
+        customSequence: cfgCustom ? cfgSequence : undefined,
+        rulesetName: cfgCustom ? "Custom tournament rules" : undefined,
+        pool: catalogue && effectivePool.length === catalogue.champions.length ? undefined : effectivePool,
         modeOverride: cfgMode,
         scopeOverride: cfgMode === "none" ? undefined : cfgScope,
         ourSide: cfgSide,
@@ -178,8 +197,9 @@ export function DraftRoom() {
   const currentTurn = (() => {
     if (!game) return null;
     const idx = game.actions.length;
-    if (game.status !== "drafting" || idx >= SEQUENCE_TYPE.length) return null;
-    return { index: idx, type: SEQUENCE_TYPE[idx] as "ban" | "pick", side: (SEQUENCE_LABEL[idx] === "B" ? "BLUE" : "RED") as Side };
+    const slot = sequence[idx];
+    if (game.status !== "drafting" || !slot) return null;
+    return { index: idx, type: slot.type, side: slot.side };
   })();
 
   const availability = (() => {
@@ -202,7 +222,7 @@ export function DraftRoom() {
       }
     }
     const idx = game.actions.length;
-    const actingSide = idx < SEQUENCE_LABEL.length ? (SEQUENCE_LABEL[idx] === "B" ? "BLUE" : "RED") : null;
+    const actingSide = sequence[idx]?.side ?? null;
     const actingTeamId = actingSide === "BLUE" ? game.blueTeamId : actingSide === "RED" ? game.redTeamId : null;
     const restrictedFor = (championId: string): string | null => {
       if (session.mode === "none") return null;
@@ -321,18 +341,28 @@ export function DraftRoom() {
               </select>
             </Field>
           </div>
+          <label className="mt-4 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <input type="checkbox" checked={cfgCustom} onChange={(event) => setCfgCustom(event.target.checked)} aria-label="Custom tournament rules" />
+            Custom tournament rules
+          </label>
+          {cfgCustom && <DraftSequenceEditor value={cfgSequence} onChange={setCfgSequence} disabled={busy} />}
+          {catalogue && <ChampionPoolPicker champions={catalogue.champions} value={cfgPool} onChange={setCfgPool} />}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-2xl text-[11px] leading-relaxed text-[var(--text-muted)]">
-              Tournament sequence: 6 bans → 4 picks → 4 bans → 6 picks. Bans, picks and Fearless-restricted champions are tracked as separate states — bans never count as completed picks.
+              Tournament sequence: 6 bans → 4 picks → 4 bans → 6 picks, or a custom sequence. Bans, picks and Fearless-restricted champions are tracked as separate states — bans never count as completed picks.
             </p>
-            <button
-              type="button"
-              onClick={createSession}
-              disabled={busy || opponentTeams.length === 0}
-              className="rounded-lg border border-[var(--accent-cyan)]/60 bg-[var(--accent-cyan)]/10 px-5 py-2.5 text-sm font-semibold text-[var(--accent-cyan)] transition-colors hover:bg-[var(--accent-cyan)]/20 disabled:opacity-50"
-            >
-              {busy ? "Creating…" : teamsError ? "Retry opponent list above" : opponentTeams.length === 0 ? "No opponents available" : "Create draft session"}
-            </button>
+            <div className="flex flex-col items-end gap-1">
+              {!customSequenceValid && <p className="text-xs text-[var(--accent-coral)]" role="status">Custom sequence needs at least one BLUE pick and one RED pick.</p>}
+              {poolTooSmall && <p className="text-xs text-[var(--accent-amber)]" role="status">Select at least 20 champions in the pool.</p>}
+              <button
+                type="button"
+                onClick={createSession}
+                disabled={busy || opponentTeams.length === 0 || !customSequenceValid || !poolReady}
+                className="rounded-lg border border-[var(--accent-cyan)]/60 bg-[var(--accent-cyan)]/10 px-5 py-2.5 text-sm font-semibold text-[var(--accent-cyan)] transition-colors hover:bg-[var(--accent-cyan)]/20 disabled:opacity-50"
+              >
+                {busy ? "Creating…" : teamsError ? "Retry opponent list above" : opponentTeams.length === 0 ? "No opponents available" : "Create draft session"}
+              </button>
+            </div>
           </div>
         </Panel>
       )}
@@ -406,13 +436,13 @@ export function DraftRoom() {
                       "Sequence complete — assign roles and finalize."
                     )}
                   </p>
-                  <span className="tnum font-mono text-[11px] text-[var(--text-muted)]">{game.actions.length}/{SEQUENCE_TYPE.length} actions · phase {game.phase.replace("_", " ")}</span>
+                  <span className="tnum font-mono text-[11px] text-[var(--text-muted)]">{game.actions.length}/{sequence.length} actions · phase {game.phase.replace("_", " ")}</span>
                 </div>
-                <div className="mt-2 flex gap-1" role="progressbar" aria-label="Draft actions completed" aria-valuemin={0} aria-valuemax={SEQUENCE_TYPE.length} aria-valuenow={game.actions.length}>
-                  {SEQUENCE_TYPE.map((t, i) => (
+                <div className="mt-2 flex gap-1" role="progressbar" aria-label="Draft actions completed" aria-valuemin={0} aria-valuemax={sequence.length} aria-valuenow={game.actions.length}>
+                  {sequence.map((slot, i) => (
                     <div
                       key={i}
-                      className={`h-1.5 flex-1 rounded-full ${i < game.actions.length ? (t === "ban" ? "bg-[var(--accent-coral)]/70" : "bg-[var(--accent-cyan)]/70") : i === game.actions.length ? "bg-[var(--accent-white)]/80" : "bg-[var(--surface-3)]"}`}
+                      className={`h-1.5 flex-1 rounded-full ${i < game.actions.length ? (slot.type === "ban" ? "bg-[var(--accent-coral)]/70" : "bg-[var(--accent-cyan)]/70") : i === game.actions.length ? "bg-[var(--accent-white)]/80" : "bg-[var(--surface-3)]"}`}
                     />
                   ))}
                 </div>
@@ -679,11 +709,11 @@ function SideBoard({
         </p>
         <span className="font-mono text-[10px] text-[var(--text-muted)]">{bucket.bans.filter(Boolean).length} bans / {bucket.picks.length} picks</span>
       </div>
-      <div className="mb-2 grid grid-cols-5 gap-1.5">
+      <div className="mb-2 flex flex-wrap gap-1.5">
         {bucket.bans.map((b, i) => {
           const champ = b ? getChampion(b) : null;
           return (
-            <div key={i} className={`flex h-9 items-center justify-center rounded border ${b ? "ban-eliminate border-[var(--accent-coral)]/50 bg-[var(--accent-coral)]/10" : "border-dashed border-[var(--border-subtle)]"}`}>
+            <div key={i} className={`flex h-9 min-w-[42px] flex-1 items-center justify-center rounded border ${b ? "ban-eliminate border-[var(--accent-coral)]/50 bg-[var(--accent-coral)]/10" : "border-dashed border-[var(--border-subtle)]"}`}>
               <span className={`truncate px-1 text-[10px] ${b ? "font-mono text-[var(--accent-coral)]" : "text-[var(--text-disabled)]"}`}>{champ ? champ.displayName : "empty"}</span>
             </div>
           );

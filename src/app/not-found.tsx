@@ -12,7 +12,7 @@ export default function NotFound() {
         <p className="mt-1 text-sm text-[var(--text-muted)]">The route may have been renamed. All Seriesight destinations live under the workspace navigation.</p>
       </div>
       <a
-        href="/#dashboard"
+        href="/dashboard"
         className="rounded-lg border border-[var(--accent-cyan)]/60 bg-[var(--accent-cyan)]/10 px-5 py-2.5 text-sm font-medium text-[var(--accent-cyan)] transition-colors hover:bg-[var(--accent-cyan)]/20"
       >
         Return to Command Center

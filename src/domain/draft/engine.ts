@@ -19,6 +19,7 @@ import type {
 } from "@/domain/types";
 import { AppError, ERRORS } from "@/domain/errors";
 import { getChampion } from "@/fixtures/champions";
+import { banSlotsFor } from "@/domain/draft/rulesets";
 
 export interface EngineOptions {
   ruleset: DraftRuleset;
@@ -56,6 +57,8 @@ export function nextActionId(): string {
 }
 
 export function createGameState(opts: EngineOptions): DraftGameState {
+  const blueBanSlots = banSlotsFor("BLUE", opts.ruleset.actionSequence);
+  const redBanSlots = banSlotsFor("RED", opts.ruleset.actionSequence);
   const state: DraftGameState = {
     gameNumber: opts.gameNumber,
     status: "drafting",
@@ -65,8 +68,8 @@ export function createGameState(opts: EngineOptions): DraftGameState {
     ourSide: opts.ourSide,
     phase: "BAN_PHASE_1",
     turn: 0,
-    blue: { teamId: opts.blueTeamId, side: "BLUE", bans: [null, null, null, null, null], picks: [] },
-    red: { teamId: opts.redTeamId, side: "RED", bans: [null, null, null, null, null], picks: [] },
+    blue: { teamId: opts.blueTeamId, side: "BLUE", bans: Array.from({ length: blueBanSlots }, () => null), picks: [] },
+    red: { teamId: opts.redTeamId, side: "RED", bans: Array.from({ length: redBanSlots }, () => null), picks: [] },
     actions: [],
     redoStack: [],
     currentVersion: 1,
@@ -308,8 +311,10 @@ export function redo(state: DraftGameState, opts: EngineOptions): DraftGameState
 
 /** Rebuild team buckets from the authoritative action log. */
 function rebuildFromActions(state: DraftGameState, ruleset: DraftRuleset): void {
-  state.blue = { teamId: state.blue.teamId, side: "BLUE", bans: [null, null, null, null, null], picks: [] };
-  state.red = { teamId: state.red.teamId, side: "RED", bans: [null, null, null, null, null], picks: [] };
+  const blueBanSlots = banSlotsFor("BLUE", ruleset.actionSequence);
+  const redBanSlots = banSlotsFor("RED", ruleset.actionSequence);
+  state.blue = { teamId: state.blue.teamId, side: "BLUE", bans: Array.from({ length: blueBanSlots }, () => null), picks: [] };
+  state.red = { teamId: state.red.teamId, side: "RED", bans: Array.from({ length: redBanSlots }, () => null), picks: [] };
   for (const a of state.actions) {
     const bucket = a.side === "BLUE" ? state.blue : state.red;
     if (a.type === "ban") {

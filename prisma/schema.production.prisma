@@ -133,6 +133,7 @@ model DraftSessionRecord {
   opponentTeamId    String
   format            String
   rulesetId         String
+  rulesetJson       String?
   mode              String
   restrictionsScope String
   tournamentId      String?

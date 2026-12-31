@@ -1,6 +1,6 @@
 # Judge's guide: criteria → evidence
 
-This page maps each judging criterion to something you can actually open, run or read. It is written to be checked, not taken on trust. Start at the [live fixture demo](https://seriesight.aiazimara.com/#/signin), click **Enter fixture demo**, and use the five-minute path below.
+This page maps each judging criterion to something you can actually open, run or read. It is written to be checked, not taken on trust. Start at the [live fixture demo](https://seriesight.aiazimara.com/signin), click **Enter fixture demo**, and use the five-minute path below.
 
 | Criterion | Status | Fastest proof |
 |---|---|---|
@@ -85,7 +85,7 @@ See [DATA_DICTIONARY.md](DATA_DICTIONARY.md) and [ARCHITECTURE.md](ARCHITECTURE.
 
 ## Five-minute path for a judge
 
-1. Open <https://seriesight.aiazimara.com/#/signin> → **Enter fixture demo**. No registration or GRID account.
+1. Open <https://seriesight.aiazimara.com/signin> → **Enter fixture demo**. No registration or GRID account.
 2. **Command Center** — note the fixture badge; every number is computed from the dataset.
 3. **Opponent Intelligence → Nova Vanguard** — open a tendency, click its evidence chip, read the provenance record.
 4. **Draft Room** — create a BO5 session, play the draft, assign roles, **Finalize game**.

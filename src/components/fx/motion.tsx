@@ -13,7 +13,7 @@ import {
   type ReactNode,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { AnimatePresence, motion, useInView, useReducedMotion } from "framer-motion";
+import { motion, useInView, useReducedMotion } from "framer-motion";
 
 /* ------------------------------------------------------------- Tilt3D ---- */
 /** True 3D tilt: drives --tilt-x/--tilt-y custom props consumed by .tilt-3d. */
@@ -194,18 +194,17 @@ export function Magnetic({
 export function PageTransition({ routeKey, children }: { routeKey: string; children: ReactNode }) {
   const reduced = useReducedMotion();
   if (reduced) return <div>{children}</div>;
+  // Mount-only transition: never holds the previous route hostage while a
+  // new page renders, so rapid navigation always lands on the latest route.
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={routeKey}
-        initial={{ opacity: 0, y: 18, filter: "blur(2px)" }}
-        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-        exit={{ opacity: 0, y: -10, filter: "blur(2px)" }}
-        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div
+      key={routeKey}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
   );
 }
 

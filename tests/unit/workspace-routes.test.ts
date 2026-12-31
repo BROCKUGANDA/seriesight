@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   ALL_ROUTES,
   MARKETING_ROUTES,
+  PUBLIC_ROUTES,
   WORKSPACE_ROUTE_DEFS,
   WORKSPACE_ROUTE_IDS,
+  isMarketingRoute,
+  isWorkspaceRoute,
+  routeFromPath,
+  routeHref,
   type WorkspaceRoute,
 } from "@/lib/workspace-routes";
-import { PUBLIC_ROUTES, isMarketingRoute, routeFromHash } from "@/hooks/use-hash-route";
 import { WORKSPACE_VIEWS } from "@/components/shell/workspace-views";
 
 const FLAGSHIP_IDS = [
@@ -56,23 +60,26 @@ describe("workspace route registry", () => {
     expect(isMarketingRoute("home")).toBe(true);
     expect(isMarketingRoute("signin")).toBe(false);
     expect(isMarketingRoute("dashboard")).toBe(false);
-    expect(routeFromHash("#/signin")).toBe("signin");
+    expect(isWorkspaceRoute("dashboard")).toBe(true);
+    expect(isWorkspaceRoute("pricing")).toBe(false);
   });
 
-  it("parses every registry route from its hash and falls back to home for unknown hashes", () => {
-    for (const id of WORKSPACE_ROUTE_IDS) {
-      expect(routeFromHash(`#/${id}`)).toBe(id);
-      expect(routeFromHash(`#/${id}?tab=1`)).toBe(id);
+  it("maps every route to its canonical path and resolves it back", () => {
+    for (const id of ALL_ROUTES) {
+      const href = routeHref(id);
+      expect(href).toBe(id === "home" ? "/" : `/${id}`);
+      expect(routeFromPath(href)).toBe(id);
     }
-    expect(routeFromHash("")).toBe("home");
-    expect(routeFromHash("#/does-not-exist")).toBe("home");
-    expect(routeFromHash("#/macro-2")).toBe("home");
+    expect(routeFromPath("/dashboard/session-123")).toBe("dashboard");
+    expect(routeFromPath("/does-not-exist")).toBe("home");
+    expect(routeFromPath("")).toBe("home");
   });
 
-  it("parses marketing routes from hashes", () => {
-    for (const id of MARKETING_ROUTES) {
-      expect(routeFromHash(`#/${id}` as `#/${string}`)).toBe(id);
-    }
+  it("parses marketing, legal and auth routes from paths", () => {
+    for (const id of MARKETING_ROUTES) expect(routeFromPath(routeHref(id))).toBe(id);
+    expect(routeFromPath("/signin")).toBe("signin");
+    expect(routeFromPath("/terms")).toBe("terms");
+    expect(routeFromPath("/privacy")).toBe("privacy");
   });
 
   it("maps every registry route to a renderable component and no removed routes", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { routeFromHash } from "@/hooks/use-hash-route";
+import { routeFromPath } from "@/lib/workspace-routes";
 import { createSafeSessionStorage } from "@/store/auth";
 
 describe("safe demo session storage", () => {
@@ -28,14 +28,14 @@ describe("safe demo session storage", () => {
   });
 });
 
-describe("hash route resolution", () => {
-  it("keeps direct workspace links and ignores query/hash suffixes", () => {
-    expect(routeFromHash("#/draft/session-123?tab=events")).toBe("draft");
-    expect(routeFromHash("#scouting/opponent-NVX")).toBe("scouting");
+describe("path route resolution", () => {
+  it("keeps direct workspace links and ignores nested path segments", () => {
+    expect(routeFromPath("/draft/session-123")).toBe("draft");
+    expect(routeFromPath("/scouting/opponent-NVX")).toBe("scouting");
   });
 
   it("falls back to the public landing page for unknown routes", () => {
-    expect(routeFromHash("#/not-a-route")).toBe("home");
-    expect(routeFromHash("")).toBe("home");
+    expect(routeFromPath("/not-a-route")).toBe("home");
+    expect(routeFromPath("")).toBe("home");
   });
 });

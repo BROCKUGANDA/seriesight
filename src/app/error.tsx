@@ -26,7 +26,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
           Retry this view
         </button>
         <a
-          href="/#dashboard"
+          href="/dashboard"
           className="rounded-lg border border-[var(--border-active)] px-5 py-2.5 text-sm font-medium text-[var(--text-secondary)]"
         >
           Back to Command Center

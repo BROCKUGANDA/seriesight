@@ -97,7 +97,7 @@ Analytics are computed from the fixture dataset module (not stored rows) — the
 
 ## Routing note
 
-The hosting sandbox exposes a single external route (`/`). The PRD's eight destinations are preserved as hash routes (`#/dashboard`, `#/scouting`, …) inside a client shell using `useSyncExternalStore` over `hashchange` — deep-linkable, and the API layer retains real server routes.
+The PRD destinations are canonical paths (`/dashboard`, `/scouting`, …) served through Next rewrites to the client shell, with legacy hash routes (`#/dashboard`) still resolved by `useSyncExternalStore` over `popstate`, `hashchange` and SPA navigation events. The API layer retains real server routes.
 
 ## Design system
 

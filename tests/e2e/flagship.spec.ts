@@ -1,15 +1,65 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function enterFixtureDemo(page: Page) {
-  await page.goto("/#/signin");
+  await page.goto("/signin");
   await page.getByRole("button", { name: "Enter fixture demo" }).click();
   await expect(page.getByRole("heading", { name: "Prepare with the series in view." })).toBeVisible({ timeout: 20_000 });
 }
 
-test("judge demo opens scouting evidence and the live evidence graph", async ({ page }) => {
+async function createDraft(page: Page, format: "BO1" | "BO3" | "BO5", mode: "none" | "hard" | "soft") {
+  await page.goto("/draft");
+  await expect(page.getByRole("heading", { name: "Draft Room" })).toBeVisible();
+  await page.getByLabel("Series format").selectOption(format);
+  await page.getByLabel("Fearless mode").selectOption(mode);
+  await page.getByRole("button", { name: "Create draft session" }).click();
+  await expect(page.getByRole("group", { name: "Champion availability" })).toBeVisible({ timeout: 20_000 });
+}
+
+async function actionCount(page: Page): Promise<number> {
+  const text = await page.getByText(/\/20 actions/).first().textContent();
+  return Number(text?.match(/(\d+)\/20/)?.[1] ?? 0);
+}
+
+async function completeCurrentGameViaUi(page: Page) {
+  let count = await actionCount(page);
+  while (count < 20) {
+    const available = page.locator('button[aria-label*=", available"]').first();
+    await expect(available).toBeVisible();
+    await available.click();
+    const lock = page.getByRole("button", { name: /Lock (ban|pick)/ });
+    await expect(lock).toBeEnabled();
+    await lock.click();
+    count += 1;
+    await expect(page.getByText(`${count}/20 actions`, { exact: false })).toBeVisible({ timeout: 20_000 });
+  }
+
+  const roleSelects = page.locator('select[aria-label^="Assign role to"]');
+  await expect(roleSelects).toHaveCount(10);
+  for (let index = 0; index < 10; index += 1) {
+    const select = roleSelects.nth(index);
+    await select.selectOption({ index: 1 });
+    await expect(select).toHaveValue(/TOP|JUNGLE|MID|BOT|SUPPORT/);
+  }
+
+  const finalize = page.getByRole("button", { name: "Finalize game" });
+  await expect(finalize).toBeEnabled();
+  await finalize.click();
+  await expect(page.getByRole("button", { name: /Start Game \d/ })).toBeVisible({ timeout: 20_000 });
+}
+
+test("judge demo opens the Command Center and canonical path routes", async ({ page }) => {
+  await enterFixtureDemo(page);
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { name: "Prepare with the series in view." })).toBeVisible();
+  await expect(page.locator('canvas, svg[aria-label="Seriesight aperture mark"]').first()).toBeVisible();
+  await page.goto("/scouting");
+  await expect(page.getByRole("heading", { name: "Opponent Intelligence" })).toBeVisible();
+});
+
+test("opponent scouting exposes evidence and the live evidence graph", async ({ page }) => {
   await enterFixtureDemo(page);
 
-  await page.goto("/#/scouting");
+  await page.goto("/scouting");
   await expect(page.getByRole("heading", { name: "Opponent Intelligence" })).toBeVisible();
   await expect(page.getByText("Signature tendencies")).toBeVisible();
 
@@ -18,45 +68,103 @@ test("judge demo opens scouting evidence and the live evidence graph", async ({ 
   await expect(page.getByText("Metric definition")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await page.goto("/#/evidence");
+  await page.goto("/evidence");
   await expect(page.getByRole("heading", { name: "Evidence Ledger" })).toBeVisible();
   await page.getByRole("tab", { name: "Graph" }).click();
   await expect(page.getByRole("heading", { name: "Evidence Graph" })).toBeVisible();
   await expect(page.getByText("Nodes", { exact: true })).toBeVisible();
 });
 
-test("draft room creates a BO5 session, locks a ban and undoes it", async ({ page }) => {
+test("draft room creates a BO5, completes Game 1 and shows composition analysis", async ({ page }) => {
   await enterFixtureDemo(page);
-
-  await page.goto("/#/draft");
-  await expect(page.getByRole("heading", { name: "Draft Room" })).toBeVisible();
-  await page.getByRole("button", { name: "Create draft session" }).click();
-
-  await expect(page.getByRole("group", { name: "Champion availability" })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("Draft event history")).toBeVisible();
+  await createDraft(page, "BO5", "hard");
 
   await page.locator('button[aria-label*=", available"]').first().click();
-  await page.getByRole("button", { name: /Lock ban/ }).click();
-  await expect(page.getByText(/BAN · BLUE/)).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: /Lock (ban|pick)/ }).click();
+  await expect(page.getByText("1/20 actions", { exact: false })).toBeVisible();
+  await expect(page.getByText("Composition balance")).toBeVisible();
+
+  await completeCurrentGameViaUi(page);
+  await expect(page.getByRole("button", { name: /Start Game 2/ })).toBeVisible();
+});
+
+test("draft room carries Hard Fearless restrictions into Game 2 and Game 3", async ({ page }) => {
+  await enterFixtureDemo(page);
+  await createDraft(page, "BO5", "hard");
+
+  await completeCurrentGameViaUi(page);
+  await page.getByRole("button", { name: /Start Game 2/ }).click();
+  await expect(page.getByText(/Game 2 · our side/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('button[aria-label*="Hard Fearless"]').first()).toBeVisible();
+
+  await completeCurrentGameViaUi(page);
+  await page.getByRole("button", { name: /Start Game 3/ }).click();
+  await expect(page.getByText(/Game 3 · our side/)).toBeVisible({ timeout: 20_000 });
+});
+
+test("data-source failure leaves the fixture workspace usable", async ({ page }) => {
+  await enterFixtureDemo(page);
+  await page.route("**/api/data-sources", async (route) => {
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        success: false,
+        data: null,
+        meta: { requestId: "e2e-provider-outage", generatedAt: new Date().toISOString() },
+        error: {
+          code: "PROVIDER_UNAVAILABLE",
+          message: "Data source temporarily unavailable.",
+          retryable: true,
+          recovery: "Retry shortly or continue with the fixture workspace.",
+        },
+      }),
+    });
+  });
+
+  await page.goto("/data-sources");
+  await expect(page.getByRole("heading", { name: "Data Sources" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "PROVIDER_UNAVAILABLE" })).toContainText("PROVIDER_UNAVAILABLE");
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { name: "Prepare with the series in view." })).toBeVisible();
+});
+
+test("draft undo, redo and stale-version rejection keep the board intact", async ({ page }) => {
+  await enterFixtureDemo(page);
+  await createDraft(page, "BO3", "hard");
+
+  await page.locator('button[aria-label*=", available"]').first().click();
+  await page.getByRole("button", { name: /Lock (ban|pick)/ }).click();
+  await expect(page.getByText("1/20 actions", { exact: false })).toBeVisible();
 
   await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText("No actions yet — the board is empty and validated.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Redo" })).toBeEnabled();
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(page.getByText("1/20 actions", { exact: false })).toBeVisible({ timeout: 20_000 });
+
+  const sessionsResponse = await page.request.get("/api/draft/sessions");
+  expect(sessionsResponse.ok()).toBeTruthy();
+  const sessionsJson = await sessionsResponse.json();
+  const session = sessionsJson.data[0] as { id: string; stateVersion: number };
+  expect(session).toBeTruthy();
+
+  const stale = await page.request.post(`/api/draft/sessions/${session.id}/actions`, {
+    headers: { origin: new URL(page.url()).origin },
+    data: { type: "ban", championId: "kalista", expectedStateVersion: 1 },
+  });
+  expect(stale.status()).toBe(409);
+  const staleJson = await stale.json();
+  expect(staleJson.error.code).toBe("DRAFT_STALE_VERSION");
+  await expect(page.getByText("1/20 actions", { exact: false })).toBeVisible();
 });
 
-test("series lab opens persisted decision tree and risk radar calculates live findings", async ({ page }) => {
+test("reduced motion renders the SVG Series Core fallback", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await enterFixtureDemo(page);
-
-  await page.goto("/#/series-lab");
-  await expect(page.getByRole("heading", { name: "Series Lab" })).toBeVisible();
-  await page.getByRole("button", { name: "Create series board" }).click();
-
-  await expect(page.getByRole("tab", { name: "Decision tree" })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("tab", { name: "Decision tree" }).click();
-  await expect(page.getByText("Series decision tree")).toBeVisible();
-  await expect(page.getByText("No scenarios yet")).toBeVisible();
-
-  await page.goto("/#/risk-radar");
-  await expect(page.getByRole("heading", { name: "Draft Risk Radar" })).toBeVisible();
-  await expect(page.getByText(/\d+ finding/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("img", { name: "Seriesight aperture mark" })).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0);
 });

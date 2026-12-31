@@ -14,9 +14,9 @@ import {
   assignRole,
   picksByTeam,
 } from "@/domain/draft/engine";
-import { buildRuleset, RULESETS, rulesetById, gamesForFormat, winsNeeded } from "@/domain/draft/rulesets";
+import { buildCustomRuleset, buildRuleset, RULESETS, banSlotsFor, rulesetById, gamesForFormat, validateActionSequence, winsNeeded } from "@/domain/draft/rulesets";
 import { AppError, ERRORS } from "@/domain/errors";
-import type { Role } from "@/domain/types";
+import type { DraftRulesetAction, Role } from "@/domain/types";
 
 import { CHAMPIONS } from "@/fixtures/champions";
 const POOL = CHAMPIONS.map((c) => c.id);
@@ -278,6 +278,57 @@ describe("undo / redo", () => {
     expect(availability(s, opts()).get("aatrox")!.available).toBe(false);
     s = undo(s, opts());
     expect(availability(s, opts()).get("aatrox")!.available).toBe(true);
+  });
+});
+
+describe("custom tournament rulesets", () => {
+  const customSequence: DraftRulesetAction[] = [
+    { order: 1, type: "ban", side: "BLUE", phase: "BAN_PHASE_1" },
+    { order: 2, type: "ban", side: "RED", phase: "BAN_PHASE_1" },
+    { order: 3, type: "pick", side: "BLUE", phase: "PICK_PHASE_1" },
+    { order: 4, type: "pick", side: "RED", phase: "PICK_PHASE_1" },
+  ];
+  const custom = buildCustomRuleset({ format: "BO3", mode: "none", scope: "own", sequence: customSequence });
+
+  it("allocates ban slots from the custom sequence instead of a hardcoded five", () => {
+    const state = createGameState(opts({ ruleset: custom }));
+    expect(banSlotsFor("BLUE", custom.actionSequence)).toBe(1);
+    expect(banSlotsFor("RED", custom.actionSequence)).toBe(1);
+    expect(state.blue.bans).toHaveLength(1);
+    expect(state.red.bans).toHaveLength(1);
+    expect(state.phase).toBe("BAN_PHASE_1");
+  });
+
+  it("advances phases and validates actions against the custom order", () => {
+    let state = createGameState(opts({ ruleset: custom }));
+    expect(() => applyAction(state, { type: "pick", championId: "aatrox", actor: "t" }, opts({ ruleset: custom }))).toThrow(/requires a ban/i);
+    ({ state } = applyAction(state, { type: "ban", championId: BANS[0], actor: "t" }, opts({ ruleset: custom })));
+    ({ state } = applyAction(state, { type: "ban", championId: BANS[1], actor: "t" }, opts({ ruleset: custom })));
+    expect(state.phase).toBe("PICK_PHASE_1");
+    ({ state } = applyAction(state, { type: "pick", championId: BLUE_PICKS[0][0], role: "TOP", actor: "t" }, opts({ ruleset: custom })));
+    ({ state } = applyAction(state, { type: "pick", championId: RED_PICKS[0][0], role: "TOP", actor: "t" }, opts({ ruleset: custom })));
+    expect(state.phase).toBe("FINALIZATION");
+    expect(state.actions).toHaveLength(4);
+  });
+
+  it("rejects champions outside the configured pool", () => {
+    const pool = CHAMPIONS.slice(0, 20).map((champion) => champion.id);
+    const ruleset = buildCustomRuleset({ format: "BO1", mode: "none", scope: "own", sequence: customSequence });
+    const o = opts({ ruleset, pool });
+    const state = createGameState(o);
+    const outside = CHAMPIONS.find((champion) => !pool.includes(champion.id))!;
+    expect(() => applyAction(state, { type: "ban", championId: outside.id, actor: "t" }, o)).toThrow(/outside the configured champion pool/i);
+  });
+
+  it("validates sequence shape and requires a pick for each side", () => {
+    expect(() => validateActionSequence([])).toThrow(/at least one action/i);
+    expect(() => validateActionSequence(customSequence.map((slot) => ({ ...slot, order: 9 })))).toThrow(/unique and sequential/i);
+    expect(() => buildCustomRuleset({
+      format: "BO1",
+      mode: "none",
+      scope: "own",
+      sequence: customSequence.filter((slot) => slot.type === "ban"),
+    })).toThrow(/at least one BLUE pick and one RED pick/i);
   });
 });
 

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError, apiFetch, apiPost } from "@/lib/api-client";
 import { Panel, EmptyState, FixtureBadge, ErrorState, SkeletonBlock } from "@/components/common/primitives";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
-import { useHashRoute } from "@/hooks/use-hash-route";
+import { useAppRoute } from "@/hooks/use-app-route";
 import { Tilt3D, Reveal, StaggerContainer, RevealItem } from "@/components/fx/motion";
 import { PickGlyph, RiskGlyph } from "@/components/icons/seriesight-icons";
 
@@ -61,7 +61,7 @@ export function PlaybookWorkspace() {
   const pushToast = useWorkspaceStore((s) => s.pushToast);
   const hapticsEnabled = useWorkspaceStore((s) => s.hapticsEnabled);
   const selectedOpponent = useWorkspaceStore((s) => s.selectedOpponent);
-  const [, navigate] = useHashRoute();
+  const [, navigate] = useAppRoute();
 
   const [strategies, setStrategies] = useState<Strategy[] | null>(null);
   const [error, setError] = useState<ApiClientError | null>(null);

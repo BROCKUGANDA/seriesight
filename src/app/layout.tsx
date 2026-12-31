@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Toaster } from "@/components/ui/toaster";
-import { ThemeProvider } from "@/components/providers/theme-provider";
+import { AuthBootstrap } from "@/components/auth/auth-bootstrap";
 import {
   SITE_URL,
   FAQS,
@@ -21,7 +21,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Seriesight — Fearless Draft Planning Demo",
+    default: "Seriesight",
     template: "%s | Seriesight",
   },
   description:
@@ -56,7 +56,7 @@ export const metadata: Metadata = {
     type: "website",
     url: SITE_URL,
     siteName: "Seriesight",
-    title: "Seriesight — Fearless Draft Planning Demo",
+    title: "Seriesight",
     description:
       "An interactive League of Legends pre-match coaching demo using labelled fixture data, versioned draft actions and multi-game Fearless restrictions.",
     locale: "en_US",
@@ -71,7 +71,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Seriesight — LoL Coaching & Fearless Draft Intelligence",
+    title: "Seriesight",
     description:
       "Explore fixture-based opponent scouting, versioned draft actions and multi-game Fearless restrictions.",
     images: ["/brand/og-image.png"],
@@ -103,7 +103,7 @@ function JsonLd() {
       "@type": "WebPage",
       "@id": `${SITE_URL}/#webpage`,
       url: SITE_URL,
-      name: "Seriesight — Fearless Draft Planning Demo",
+      name: "Seriesight",
       isPartOf: { "@id": `${SITE_URL}/#website` },
       about: { "@id": `${SITE_URL}/#software` },
       speakable: {
@@ -156,16 +156,14 @@ function JsonLd() {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning>
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <JsonLd />
       </head>
       <body className="antialiased">
-        <ThemeProvider>
-          <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[var(--accent-cyan)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--bg-void)]">Skip to content</a>
-          {children}
-          <Toaster />
-        </ThemeProvider>
+        <AuthBootstrap />
+        {children}
+        <Toaster />
       </body>
     </html>
   );

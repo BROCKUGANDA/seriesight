@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Demo-use and data-handling notes for hash routes #/terms and #/privacy.
+ * Demo-use and data-handling notes for /terms and /privacy.
  * These summaries are not formal legal terms or a production privacy notice.
  */
 import { SiteHeader, SiteFooter } from "./site-chrome";
@@ -29,7 +29,7 @@ const TERMS: Doc = {
     {
       heading: "2. Source license",
       paragraphs: [
-        "The source repository is licensed under the Business Source License 1.1. Redistribution and non-production use are governed by its terms; production use requires separate authorization before the change date.",
+        "The source repository is licensed under the Apache License 2.0. Use, modification and redistribution, including commercial use, are permitted subject to the license conditions.",
         "This is a summary only. The LICENSE file controls; third-party components may be governed by separate licenses.",
       ],
     },

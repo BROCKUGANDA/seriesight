@@ -10,6 +10,7 @@ import type { Prisma } from "@prisma/client";
 import type {
   DraftGameState,
   DraftRuleset,
+  DraftRulesetAction,
   DraftSession,
   FearlessMode,
   RestrictionScope,
@@ -32,7 +33,7 @@ import {
   undo,
   type EngineOptions,
 } from "@/domain/draft/engine";
-import { gamesForFormat, rulesetById, winsNeeded } from "@/domain/draft/rulesets";
+import { buildCustomRuleset, gamesForFormat, rulesetById, winsNeeded } from "@/domain/draft/rulesets";
 import { ScoutingContext } from "@/domain/analytics/scouting-context";
 import { recommend, type DraftAnalyticsOutput } from "@/domain/analytics/recommendations";
 import { computeDraftRisks, type RiskFinding } from "@/domain/risk/radar";
@@ -52,6 +53,7 @@ interface SessionRecordLike {
   opponentTeamId: string;
   format: string;
   rulesetId: string;
+  rulesetJson: string | null;
   mode: string;
   restrictionsScope: string;
   tournamentId: string | null;
@@ -75,6 +77,21 @@ function toSession(rec: SessionRecordLike): DraftSession {
       return DEFAULT_POOL;
     }
   })();
+  const ruleset = (() => {
+    if (rec.rulesetJson) {
+      try {
+        const parsed = JSON.parse(rec.rulesetJson) as DraftRuleset;
+        if (!parsed || !Array.isArray(parsed.actionSequence) || parsed.actionSequence.length === 0) throw new Error("invalid custom ruleset");
+        return parsed;
+      } catch {
+        throw ERRORS.validation("Custom ruleset is corrupt.");
+      }
+    }
+    const base = rulesetById(rec.rulesetId);
+    if (base) return { ...base, mode: rec.mode as FearlessMode, restrictionsScope: rec.restrictionsScope as RestrictionScope };
+    if (rec.rulesetId === "custom") throw ERRORS.validation("Custom ruleset is corrupt.");
+    return undefined;
+  })();
   return {
     id: rec.id,
     workspaceId: rec.workspaceId,
@@ -82,6 +99,7 @@ function toSession(rec: SessionRecordLike): DraftSession {
     opponentTeamId: rec.opponentTeamId,
     format: rec.format as SeriesFormat,
     rulesetId: rec.rulesetId,
+    ruleset,
     mode: rec.mode as FearlessMode,
     restrictionsScope: rec.restrictionsScope as RestrictionScope,
     tournamentId: rec.tournamentId,
@@ -117,6 +135,7 @@ function engineOptionsFor(session: DraftSession, game: DraftGameState, ruleset: 
 }
 
 function rulesetFor(session: DraftSession): DraftRuleset {
+  if (session.ruleset) return { ...session.ruleset, mode: session.mode, restrictionsScope: session.restrictionsScope };
   const base = rulesetById(session.rulesetId);
   if (!base) throw ERRORS.validation(`Unknown ruleset ${session.rulesetId}.`, { rulesetId: session.rulesetId });
   // Mode/scope stored on the session are authoritative (coach override at creation).
@@ -128,7 +147,9 @@ export interface CreateSessionInput {
   opponentTeamId: string;
   ourTeamId?: string;
   format: SeriesFormat;
-  rulesetId: string;
+  rulesetId?: string;
+  customSequence?: DraftRulesetAction[];
+  rulesetName?: string;
   modeOverride?: FearlessMode;
   scopeOverride?: RestrictionScope;
   ourSide?: Side;
@@ -138,8 +159,13 @@ export interface CreateSessionInput {
 }
 
 export async function createSession(input: CreateSessionInput): Promise<DraftSession> {
-  const ruleset = rulesetById(input.rulesetId);
-  if (!ruleset) throw ERRORS.validation(`Unknown ruleset "${input.rulesetId}".`, { rulesetId: input.rulesetId });
+  const base = input.customSequence ? undefined : (input.rulesetId ? rulesetById(input.rulesetId) : undefined);
+  if (!input.customSequence && !base) throw ERRORS.validation(`Unknown ruleset "${input.rulesetId ?? ""}".`, { rulesetId: input.rulesetId ?? null });
+  const mode: FearlessMode = input.modeOverride ?? base?.mode ?? "none";
+  const scope: RestrictionScope = input.scopeOverride ?? base?.restrictionsScope ?? (mode === "hard" ? "both" : "own");
+  const ruleset = input.customSequence
+    ? buildCustomRuleset({ format: input.format, mode, scope, sequence: input.customSequence, name: input.rulesetName })
+    : { ...base!, mode, restrictionsScope: scope };
   const dataset = selectedDataset();
   const allowedTeams = dataset?.provider === "grid"
     ? new Set(dataset.historicalSeries.flatMap((series) => series.teams.map((team) => `grid:${team.id}`)))
@@ -148,12 +174,12 @@ export async function createSession(input: CreateSessionInput): Promise<DraftSes
   if (!allowedTeams.has(input.opponentTeamId)) throw ERRORS.unknownTeam(input.opponentTeamId);
   if (!allowedTeams.has(ourTeamId)) throw ERRORS.unknownTeam(ourTeamId);
   if (ourTeamId === input.opponentTeamId) throw ERRORS.validation("Choose two different teams.");
-  const mode = input.modeOverride ?? ruleset.mode;
-  const scope = input.scopeOverride ?? ruleset.restrictionsScope;
   const ourSide: Side = input.ourSide ?? "BLUE";
   const blueTeamId = ourSide === "BLUE" ? (input.ourTeamId ?? OUR_TEAM_ID) : input.opponentTeamId;
   const redTeamId = ourSide === "BLUE" ? input.opponentTeamId : (input.ourTeamId ?? OUR_TEAM_ID);
-  const pool = input.pool && input.pool.length >= 20 ? input.pool : DEFAULT_POOL;
+  const requestedPool = input.pool ?? DEFAULT_POOL;
+  const pool = [...new Set(requestedPool.filter((id) => Boolean(getChampion(id))))];
+  if (pool.length < 20) throw ERRORS.validation("Choose at least 20 valid champions.", { pool: pool.length });
 
   const sessionDraft: DraftSession = {
     id: "",
@@ -162,6 +188,7 @@ export async function createSession(input: CreateSessionInput): Promise<DraftSes
     opponentTeamId: input.opponentTeamId,
     format: input.format,
     rulesetId: ruleset.id,
+    ruleset,
     mode,
     restrictionsScope: scope,
     currentGame: 1,
@@ -176,7 +203,7 @@ export async function createSession(input: CreateSessionInput): Promise<DraftSes
   };
   sessionDraft.games = [
     createGameState({
-      ruleset: { ...ruleset, mode, restrictionsScope: scope },
+      ruleset,
       blueTeamId,
       redTeamId,
       ourSide,
@@ -193,6 +220,7 @@ export async function createSession(input: CreateSessionInput): Promise<DraftSes
       opponentTeamId: sessionDraft.opponentTeamId,
       format: sessionDraft.format,
       rulesetId: sessionDraft.rulesetId,
+      rulesetJson: input.customSequence ? JSON.stringify(ruleset) : null,
       mode,
       restrictionsScope: scope,
       tournamentId: sessionDraft.tournamentId,

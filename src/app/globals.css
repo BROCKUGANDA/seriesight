@@ -60,7 +60,7 @@
 
 :root {
   color-scheme: dark;
-  /* Flagship dark foundation */
+  /* Seriesight flagship dark foundation — the only theme */
   --bg-void: #080C14;
   --bg-primary: #0D1420;
   --bg-secondary: #101A28;
@@ -83,44 +83,27 @@
   --accent-green: #55DBAA;
   --accent-coral: #FF7488;
   --accent-white: #EDF4FF;
+  --body-glow-1: rgba(66, 217, 255, 0.12);
+  --body-glow-2: rgba(155, 140, 255, 0.10);
+  --selection-bg: rgba(66, 217, 255, 0.30);
+  --signal-grad-1: #42D9FF;
+  --signal-grad-2: #627DFF;
+  --signal-grad-3: #9B8CFF;
+  --critical-grad-1: #FF7488;
+  --critical-grad-2: #F3BD69;
+  --signal-text-1: #42D9FF;
+  --signal-text-2: #627DFF;
+  --signal-text-3: #9B8CFF;
 
   --background: var(--bg-primary);
   --foreground: var(--text-primary);
   --radius: 12px;
 }
 
-[data-theme="light"] {
-  color-scheme: light;
-  --bg-void: #f1f0e9;
-  --bg-primary: #faf9f4;
-  --bg-secondary: #f5f4ed;
-  --surface-1: #fffefa;
-  --surface-2: #f0efe8;
-  --surface-3: #e6e5dc;
-  --surface-overlay: #deddd4;
-  --border-subtle: #d9d8cd;
-  --border-default: #c5c4b8;
-  --border-active: #8f9383;
-  --text-primary: #20231d;
-  --text-secondary: #50564b;
-  --text-tertiary: #5d6458;
-  --text-muted: #687064;
-  --text-disabled: #858a7d;
-  --accent-cyan: #24617a;
-  --accent-violet: #7b3f8f;
-  --accent-indigo: #4b52a8;
-  --accent-amber: #805500;
-  --accent-green: #176d43;
-  --accent-coral: #b83e31;
-  --accent-white: #20231d;
-  --background: var(--bg-primary);
-  --foreground: var(--text-primary);
-}
-
 body {
   background:
-    radial-gradient(ellipse at 20% 0%, rgba(66, 217, 255, 0.12), transparent 42%),
-    radial-gradient(ellipse at 85% 20%, rgba(155, 140, 255, 0.10), transparent 38%),
+    radial-gradient(ellipse at 20% 0%, var(--body-glow-1), transparent 42%),
+    radial-gradient(ellipse at 85% 20%, var(--body-glow-2), transparent 38%),
     var(--bg-void);
   color: var(--text-primary);
   font-family: var(--font-geist-sans), sans-serif;
@@ -140,7 +123,7 @@ body {
 }
 
 ::selection {
-  background: rgba(66, 217, 255, 0.30);
+  background: var(--selection-bg);
 }
 
 /* Metric numerals stay tabular everywhere */
@@ -200,22 +183,22 @@ body {
 
 /* --------------------------- Signal gradients ---------------------------- */
 .signal-gradient {
-  background: linear-gradient(115deg, #42D9FF 0%, #627DFF 50%, #9B8CFF 100%);
+  background: linear-gradient(115deg, var(--signal-grad-1) 0%, var(--signal-grad-2) 50%, var(--signal-grad-3) 100%);
 }
 .series-gradient {
-  background: linear-gradient(90deg, #42D9FF 0%, #627DFF 50%, #9B8CFF 100%);
+  background: linear-gradient(90deg, var(--signal-grad-1) 0%, var(--signal-grad-2) 50%, var(--signal-grad-3) 100%);
 }
 .critical-gradient {
-  background: linear-gradient(120deg, #FF7488 0%, #F3BD69 100%);
+  background: linear-gradient(120deg, var(--critical-grad-1) 0%, var(--critical-grad-2) 100%);
 }
 .signal-text {
-  background: linear-gradient(115deg, #42D9FF 0%, #627DFF 50%, #9B8CFF 100%);
+  background: linear-gradient(115deg, var(--signal-text-1) 0%, var(--signal-text-2) 50%, var(--signal-text-3) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 .volt-text {
-  background: linear-gradient(115deg, #42D9FF 0%, #627DFF 50%, #9B8CFF 100%);
+  background: linear-gradient(115deg, var(--signal-text-1) 0%, var(--signal-text-2) 50%, var(--signal-text-3) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -480,7 +463,7 @@ body {
   bottom: 4px;
   height: 2px;
   border-radius: 2px;
-  background: linear-gradient(90deg, #42D9FF, #9B8CFF);
+  background: linear-gradient(90deg, var(--signal-grad-1), var(--signal-grad-3));
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);

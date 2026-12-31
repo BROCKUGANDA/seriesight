@@ -327,6 +327,8 @@ export interface DraftSession {
   ourTeamId: string;
   format: SeriesFormat;
   rulesetId: string;
+  /** Resolved ruleset (built-in or custom) used to validate this session. */
+  ruleset?: DraftRuleset;
   mode: FearlessMode;
   restrictionsScope: RestrictionScope;
   currentGame: number;

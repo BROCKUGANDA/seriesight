@@ -96,7 +96,7 @@ export const FAQS: FaqItem[] = [
   },
   {
     question: "Can I buy a Seriesight subscription?",
-    answer: "There is no supported public payment flow or paid subscription. The repository contains experimental unauthenticated billing APIs; do not use them with real funds or expose them to untrusted users. Contact the licensor about separate production-use authorization under the Business Source License 1.1.",
+    answer: "There is no supported public payment flow or paid subscription. The repository contains experimental unauthenticated billing APIs; do not use them with real funds or expose them to untrusted users. The source code is licensed under the Apache License 2.0.",
   },
   {
     question: "What does the demo data represent?",
@@ -112,7 +112,7 @@ export const FAQS: FaqItem[] = [
   },
   {
     question: "What does the source license allow?",
-    answer: "The repository uses the Business Source License 1.1. Redistribution and non-production use are governed by its terms; production use requires separate authorization before the change date. Read LICENSE for the exact parameters and terms.",
+    answer: "The repository uses the Apache License 2.0. You may use, modify and redistribute the source code under its terms, including commercially, subject to the license conditions. Read LICENSE for the exact terms.",
   },
   {
     question: "Does the demo include live data?",
@@ -144,7 +144,7 @@ export const HOWTO_STEPS: HowToStep[] = [
   },
   {
     name: "Read the deployment boundary",
-    text: "Review the security documentation and BSL 1.1 terms before exposing the service publicly or using it in production.",
+    text: "Review the security documentation and Apache-2.0 terms before exposing the service publicly or using it in production.",
   },
 ];
 

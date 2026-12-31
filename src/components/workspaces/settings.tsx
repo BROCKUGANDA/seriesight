@@ -5,7 +5,6 @@
  * reduced-motion behaviour and the provider data-retention policy.
  */
 import { useSyncExternalStore } from "react";
-import { useTheme } from "next-themes";
 import { Panel } from "@/components/common/primitives";
 import { useAuthStore } from "@/store/auth";
 import { apiFetch } from "@/lib/api-client";
@@ -15,7 +14,7 @@ import { useWorkspaceStore } from "@/store/workspace";
 import { Switch } from "@/components/ui/switch";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useCallback, useEffect, useState } from "react";
-import { useHashRoute } from "@/hooks/use-hash-route";
+import { useAppRoute } from "@/hooks/use-app-route";
 import { isTenantOwner } from "@/hooks/use-tenant-role";
 import { subscribeToMediaQuery } from "@/lib/media-query";
 
@@ -37,15 +36,13 @@ interface WorkspaceSummary {
 
 
 export function Settings() {
-  const { resolvedTheme, setTheme } = useTheme();
-  const lightTheme = resolvedTheme === "light";
   const user = useAuthStore((s) => s.user);
   const switchWorkspace = useAuthStore((s) => s.switchWorkspace);
   const hapticsEnabled = useWorkspaceStore((s) => s.hapticsEnabled);
   const setHapticsEnabled = useWorkspaceStore((s) => s.setHapticsEnabled);
   const pushToast = useWorkspaceStore((s) => s.pushToast);
   const setActiveSession = useWorkspaceStore((s) => s.setActiveSession);
-  const [, navigate] = useHashRoute();
+  const [, navigate] = useAppRoute();
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const reduceMotion = useSyncExternalStore(
     (cb) => subscribeToMediaQuery("(prefers-reduced-motion: reduce)", cb),
@@ -224,23 +221,6 @@ export function Settings() {
         <p className="mt-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
           The draft engine rejects completion while any pick lacks a role assignment. Never infer a player&apos;s role solely from a static champion-role mapping — the scouting workspace uses observed-role data where available.
         </p>
-      </Panel>
-
-      <Panel title="Appearance" subtitle="Dark is the flagship default; light theme keeps the warm-paper palette">
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 px-4 py-3">
-          <span>
-            <span className="block text-sm text-[var(--text-primary)]">Theme</span>
-            <span className="block text-[11px] text-[var(--text-muted)]">Switch between the flagship dark workspace and the warm-paper light theme. The choice persists on this device.</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setTheme(lightTheme ? "dark" : "light")}
-            aria-pressed={lightTheme}
-            className="ctrl-btn min-h-[44px] shrink-0"
-          >
-            Theme: {lightTheme ? "light" : "dark"}
-          </button>
-        </div>
       </Panel>
 
       <Panel title="Feedback preferences">

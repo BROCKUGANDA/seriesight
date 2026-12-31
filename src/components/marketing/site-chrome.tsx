@@ -3,35 +3,40 @@
 /**
  * Public site chrome shared by the landing, license and legal pages.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import Link from "next/link";
 import { SeriesightWordmark } from "@/components/brand/logo";
-import { useHashRoute } from "@/hooks/use-hash-route";
+import { useAppRoute } from "@/hooks/use-app-route";
 import { useAuthStore } from "@/store/auth";
 import { CONTACT_EMAIL } from "@/lib/commercial";
-
-/** Module-level helpers — hash writes stay outside component render scope. */
-function setHash(hash: string) {
-  window.location.hash = hash;
-}
-
-function scrollToSection(href: string) {
-  document.querySelector(href)?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
+import { routeHref, type WorkspaceRoute } from "@/lib/workspace-routes";
 
 const HEADER_LINKS: { label: string; href: string }[] = [
-  { label: "Product", href: "#product" },
-  { label: "How it works", href: "#how" },
-  { label: "License", href: "#/pricing" },
-  { label: "FAQ", href: "#faq" },
+  { label: "Product", href: "/#product" },
+  { label: "How it works", href: "/#how" },
+  { label: "License", href: "/pricing" },
+  { label: "FAQ", href: "/#faq" },
 ];
 
 export function SiteHeader() {
-  const [, navigate] = useHashRoute();
+  const [, navigate] = useAppRoute();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const wasMenuOpen = useRef(false);
   const signedIn = useAuthStore((s) => s.user !== null);
   const user = useAuthStore((s) => s.user);
+
+  const followSectionLink = (href: string, event: ReactMouseEvent<HTMLAnchorElement>) => {
+    setMenuOpen(false);
+    const sectionId = href.startsWith("/#") ? href.slice(2) : null;
+    // Same-page anchors are already on the landing route: scroll directly and
+    // keep the URL shareable instead of fetching the same RSC payload.
+    if (sectionId && window.location.pathname === "/") {
+      event.preventDefault();
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.history.replaceState(null, "", href);
+    }
+  };
 
   useEffect(() => {
     if (!menuOpen) {
@@ -47,24 +52,6 @@ export function SiteHeader() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [menuOpen]);
 
-  // Anchor links only work on the landing page; if we are on pricing/legal,
-  // first route home, then let the browser scroll to the anchor.
-  const goSection = (href: string) => {
-    setMenuOpen(false);
-    const current = window.location.hash;
-    const onLanding = current === "" || current === "#/" || current.startsWith("#product") || current.startsWith("#how") || current.startsWith("#faq");
-    if (!onLanding) {
-      setHash("/");
-      requestAnimationFrame(() => {
-        setTimeout(() => scrollToSection(href), 60);
-      });
-    } else {
-      scrollToSection(href);
-    }
-  };
-
-  const isHashLink = (href: string) => href.startsWith("#/");
-
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-void)]/85 backdrop-blur">
       <a
@@ -74,51 +61,37 @@ export function SiteHeader() {
         Skip to content
       </a>
       <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-4 px-4 sm:px-6">
-        <button
-          type="button"
-          onClick={() => {
-            setHash("/");
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
+        <Link
+          href="/"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           className="shrink-0"
           aria-label="Seriesight — back to home"
         >
           <SeriesightWordmark compact />
-        </button>
+        </Link>
 
         <nav aria-label="Site" className="ml-4 hidden items-center gap-1 md:flex">
-          {HEADER_LINKS.map((l) =>
-            isHashLink(l.href) ? (
-              <a
-                key={l.href}
-                href={l.href}
-                className="rounded-lg px-3 py-2 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]"
-              >
-                {l.label}
-              </a>
-            ) : (
-              <button
-                key={l.href}
-                type="button"
-                onClick={() => goSection(l.href)}
-                className="rounded-lg px-3 py-2 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]"
-              >
-                {l.label}
-              </button>
-            ),
-          )}
+          {HEADER_LINKS.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              onClick={(event) => followSectionLink(l.href, event)}
+              className="rounded-lg px-3 py-2 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]"
+            >
+              {l.label}
+            </Link>
+          ))}
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
-          <button
-            ref={menuButtonRef}
-            type="button"
-            onClick={() => navigate(signedIn ? "dashboard" : "signin")}
+          <Link
+            href={signedIn ? "/dashboard" : "/signin"}
             className="signal-gradient min-h-[40px] rounded-lg px-4 text-[13px] font-semibold text-[var(--bg-void)] transition-opacity hover:opacity-90"
           >
             {signedIn ? `Open ${user?.name ?? "workspace"}` : "Explore demo"}
-          </button>
+          </Link>
           <button
+            ref={menuButtonRef}
             type="button"
             className="min-h-[40px] rounded-lg border border-[var(--border-subtle)] px-3 text-[var(--text-secondary)] md:hidden"
             onClick={() => setMenuOpen((v) => !v)}
@@ -139,37 +112,23 @@ export function SiteHeader() {
 
       {menuOpen && (
         <nav id="site-mobile-navigation" aria-label="Site mobile" className="border-t border-[var(--border-subtle)] bg-[var(--bg-void)] px-4 py-3 md:hidden">
-          {HEADER_LINKS.map((l) =>
-            isHashLink(l.href) ? (
-              <a
-                key={l.href}
-                href={l.href}
-                onClick={() => setMenuOpen(false)}
-                className="block rounded-lg px-3 py-3 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]"
-              >
-                {l.label}
-              </a>
-            ) : (
-              <button
-                key={l.href}
-                type="button"
-                onClick={() => goSection(l.href)}
-                className="block w-full rounded-lg px-3 py-3 text-left text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]"
-              >
-                {l.label}
-              </button>
-            ),
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setMenuOpen(false);
-              navigate(signedIn ? "dashboard" : "signin");
-            }}
-            className="block w-full rounded-lg px-3 py-3 text-left text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]"
+          {HEADER_LINKS.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              onClick={(event) => followSectionLink(l.href, event)}
+              className="block rounded-lg px-3 py-3 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]"
+            >
+              {l.label}
+            </Link>
+          ))}
+          <Link
+            href={signedIn ? "/dashboard" : "/signin"}
+            onClick={() => setMenuOpen(false)}
+            className="block rounded-lg px-3 py-3 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]"
           >
             {signedIn ? "Open workspace" : "Explore fixture demo"}
-          </button>
+          </Link>
         </nav>
       )}
     </header>
@@ -177,26 +136,29 @@ export function SiteHeader() {
 }
 
 export function SiteFooter() {
-  const [, navigate] = useHashRoute();
   const year = new Date().getFullYear();
 
-  const productLinks: { label: string; onClick: () => void }[] = [
-    { label: "Command Center", onClick: () => navigate("dashboard") },
-    { label: "Opponent Intelligence", onClick: () => navigate("scouting") },
-    { label: "Draft Room", onClick: () => navigate("draft") },
-    { label: "Series Lab", onClick: () => navigate("series-lab") },
-    { label: "Playbook · Player Hub · VOD", onClick: () => navigate("playbook") },
-    { label: "Practice Planner", onClick: () => navigate("practice") },
-    { label: "Evidence Ledger", onClick: () => navigate("evidence") },
-  ];
+  const productLinks: { label: string; route: WorkspaceRoute; href: string }[] = (
+    [
+      ["Command Center", "dashboard"],
+      ["Opponent Intelligence", "scouting"],
+      ["Draft Room", "draft"],
+      ["Series Lab", "series-lab"],
+      ["Playbook · Player Hub · VOD", "playbook"],
+      ["Practice Planner", "practice"],
+      ["Evidence Ledger", "evidence"],
+    ] as const
+  ).map(([label, route]) => ({ label, route, href: routeHref(route) }));
 
-  const companyLinks: { label: string; onClick: () => void }[] = [
-    { label: "License & availability", onClick: () => navigate("pricing") },
-    { label: "Demo use notes", onClick: () => navigate("terms") },
-    { label: "Privacy & data notes", onClick: () => navigate("privacy") },
-    { label: "Data Sources & GRID", onClick: () => navigate("data-sources") },
-    { label: "Workspace Settings", onClick: () => navigate("settings") },
-  ];
+  const companyLinks: { label: string; route: WorkspaceRoute; href: string }[] = (
+    [
+      ["License & availability", "pricing"],
+      ["Demo use notes", "terms"],
+      ["Privacy & data notes", "privacy"],
+      ["Data Sources & GRID", "data-sources"],
+      ["Workspace Settings", "settings"],
+    ] as const
+  ).map(([label, route]) => ({ label, route, href: routeHref(route) }));
 
   return (
     <footer className="mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-void)] pb-[env(safe-area-inset-bottom)]">
@@ -214,9 +176,9 @@ export function SiteFooter() {
             <ul className="mt-3 space-y-2.5">
               {productLinks.map((l) => (
                 <li key={l.label}>
-                  <button type="button" onClick={l.onClick} className="text-[13px] text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-cyan)]">
+                  <Link href={l.href} className="text-[13px] text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-cyan)]">
                     {l.label}
-                  </button>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -227,9 +189,9 @@ export function SiteFooter() {
             <ul className="mt-3 space-y-2.5">
               {companyLinks.map((l) => (
                 <li key={l.label}>
-                  <button type="button" onClick={l.onClick} className="text-[13px] text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-cyan)]">
+                  <Link href={l.href} className="text-[13px] text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-cyan)]">
                     {l.label}
-                  </button>
+                  </Link>
                 </li>
               ))}
               <li>
@@ -249,7 +211,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-10 flex flex-col gap-3 border-t border-[var(--border-subtle)] pt-6 text-[11px] text-[var(--text-muted)] sm:flex-row sm:items-center sm:justify-between">
-          <span>© {year} Seriesight. Source licensed under BSL 1.1.</span>
+          <span>© {year} Seriesight. Source licensed under Apache-2.0.</span>
           <span className="font-mono">
             Fixture data is illustrative—not a live feed or official competition result.
           </span>

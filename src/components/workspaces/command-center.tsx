@@ -1,10 +1,10 @@
 "use client";
 
-import { SeriesCore } from "@/components/fx/series-core";
+import { SeriesCoreStage } from "@/components/fx/series-core-stage";
 
 import { useCallback, useEffect, useState } from "react";
 import { ApiClientError, apiFetch, apiPost } from "@/lib/api-client";
-import { useHashRoute } from "@/hooks/use-hash-route";
+import { useAppRoute } from "@/hooks/use-app-route";
 import { Panel, StatTile, ConfidenceBadge, EvidenceChip, FixtureBadge, EmptyState, SkeletonBlock, ErrorState } from "@/components/common/primitives";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
 import type { DraftSession, Insight } from "@/domain/types";
@@ -32,7 +32,7 @@ export function CommandCenter() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<ApiClientError | null>(null);
   const setSelectedOpponent = useWorkspaceStore((s) => s.setSelectedOpponent);
-  const [, navigate] = useHashRoute();
+  const [, navigate] = useAppRoute();
   const setActiveSession = useWorkspaceStore((s) => s.setActiveSession);
   const pushToast = useWorkspaceStore((s) => s.pushToast);
   const hapticsEnabled = useWorkspaceStore((s) => s.hapticsEnabled);
@@ -94,8 +94,8 @@ export function CommandCenter() {
     <div className="flex flex-col gap-6">
       {/* A. Header */}
       <section className="relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-1)] px-6 py-6 shadow-sm sm:px-8 sm:py-8">
-        <div className="pointer-events-none absolute -right-10 -top-10 opacity-40 motion-reduce:hidden" aria-hidden="true">
-          <SeriesCore size={200} />
+        <div className="pointer-events-none absolute -right-10 -top-10 opacity-40">
+          <SeriesCoreStage size={200} />
         </div>
         <div className="relative z-10 flex flex-wrap items-start justify-between gap-6">
           <div>

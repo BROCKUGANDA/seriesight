@@ -141,10 +141,10 @@ export function getChampion(id: string): Champion | undefined {
   return CHAMPION_INDEX.get(id);
 }
 
-export function searchChampions(query: string): Champion[] {
+export function searchChampions(query: string, list: Champion[] = CHAMPIONS): Champion[] {
   const q = query.trim().toLowerCase();
-  if (!q) return CHAMPIONS;
-  return CHAMPIONS.filter(
+  if (!q) return list;
+  return list.filter(
     (c) => c.displayName.toLowerCase().includes(q) || c.canonicalName.includes(q),
   );
 }

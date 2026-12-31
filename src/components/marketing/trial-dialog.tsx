@@ -284,8 +284,8 @@ export function TrialDialog({ open, onOpenChange, initialPlan = "coach" }: Props
               </div>
 
               <p className="text-center text-[11px] leading-relaxed text-[var(--text-muted)]">
-                By submitting you agree to our <a href="#/terms" className="text-[var(--accent-cyan)] underline underline-offset-2">Terms of Service</a> and{" "}
-                <a href="#/privacy" className="text-[var(--accent-cyan)] underline underline-offset-2">Privacy Policy</a>. We reply within one business day, Gulf Standard Time.
+                By submitting you agree to our <a href="/terms" className="text-[var(--accent-cyan)] underline underline-offset-2">Terms of Service</a> and{" "}
+                <a href="/privacy" className="text-[var(--accent-cyan)] underline underline-offset-2">Privacy Policy</a>. We reply within one business day, Gulf Standard Time.
               </p>
             </form>
           </>

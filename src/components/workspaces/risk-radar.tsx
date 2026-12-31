@@ -10,7 +10,7 @@ import { ApiClientError, apiFetch } from "@/lib/api-client";
 import { Panel, EmptyState, ErrorState, SkeletonBlock } from "@/components/common/primitives";
 import { Reveal, StaggerContainer, RevealItem } from "@/components/fx/motion";
 import { useWorkspaceStore } from "@/store/workspace";
-import { useHashRoute } from "@/hooks/use-hash-route";
+import { useAppRoute } from "@/hooks/use-app-route";
 
 type RiskSeverity = "low" | "medium" | "high" | "critical";
 
@@ -52,7 +52,7 @@ const SEVERITY_STYLE: Record<RiskSeverity, string> = {
 
 export function RiskRadar() {
   const activeSession = useWorkspaceStore((s) => s.activeSession);
-  const [, navigate] = useHashRoute();
+  const [, navigate] = useAppRoute();
 
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [error, setError] = useState<ApiClientError | null>(null);

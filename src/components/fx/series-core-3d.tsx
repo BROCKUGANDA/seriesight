@@ -1,257 +1,224 @@
+"use client";
+
 /**
- * Series Core 3D — original five-ring aperture in WebGL (PRD §23).
- * Progressive enhancement: optional WebGL scene that can replace the SVG fallback.
- * Responsive, lightweight, with reduced-motion support.
- * The scene represents the progression and interconnectedness of a competitive series.
- *
- * Features:
- * - Five nested orbital rings
- * - Central crystalline aperture
- * - Cyan and violet illumination
- * - Fine particle paths
- * - Subtle depth of field
- * - Responsive camera with mouse dragging
- * - Optional orbit control
- * - Reduced-motion disables animation
+ * Series Core 3D — original five-ring aperture rendered with the installed
+ * Three.js dependency. The component owns its WebGL lifecycle and reports
+ * failures so the caller can render the SVG fallback.
  */
-import * as THREE from 'three';
+import { useEffect, useRef } from "react";
+import * as THREE from "three";
 
-export function SeriesCore3D({ size = 200, animate = true }: { size?: number; animate?: boolean } = {}) {
-  const container = document.createElement('div');
-  container.style.width = `${size}px`;
-  container.style.height = `${size}px`;
-  container.style.position = 'relative';
+export interface SeriesCore3DProps {
+  size?: number;
+  className?: string;
+  animate?: boolean;
+  onFallback?: () => void;
+}
 
-  // Check for WebGL support
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  canvas.style.width = '100%';
-  canvas.style.height = '100%';
-  canvas.style.position = 'absolute';
-  canvas.style.top = '0';
-  canvas.style.left = '0';
+export function SeriesCore3D({ size = 200, className, animate = true, onFallback }: SeriesCore3DProps) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const fallbackRef = useRef(onFallback);
+  const dimension = Math.max(1, size);
 
-  // Reduced-motion check
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  useEffect(() => {
+    fallbackRef.current = onFallback;
+  }, [onFallback]);
 
-  if (!prefersReducedMotion && animate && !canvas.getContext('webgl2')) {
-    // Fallback to SVG if WebGL2 not available but animate is requested
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('width', String(size));
-    svg.setAttribute('height', String(size));
-    svg.style.width = '100%';
-    svg.style.height = '100%';
-    container.appendChild(svg);
-    // Add simple SVG fallback
-    const gradient = svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'radialGradient');
-    gradient.setAttribute('cx', '50%');
-    gradient.setAttribute('cy', '50%');
-    gradient.setAttribute('r', '50');
-    const stop1 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
-    stop1.setAttribute('offset', '0%');
-    stop1.setAttribute('stop-color', '#42D9FF');
-    gradient.appendChild(stop1);
-    const stop2 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
-    stop2.setAttribute('offset', '100%');
-    stop2.setAttribute('stop-color', '#9B8CFF');
-    gradient.appendChild(stop2);
-    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    circle.setAttribute('cx', '50');
-    circle.setAttribute('cy', '50');
-    circle.setAttribute('r', '40');
-    circle.setAttribute('fill', 'url(#grad)');
-    svg.appendChild(gradient);
-    svg.appendChild(circle);
-    return container;
-  }
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
 
-  // Initialize WebGL scene
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(45, size / size, 0.1, 1000);
-  camera.position.z = size * 1.5;
-  camera.lookAt(0, 0, 0);
+    let renderer: THREE.WebGLRenderer | null = null;
+    let frame = 0;
+    let observer: IntersectionObserver | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+    let visibleByObserver = true;
+    let cancelled = false;
+    let cleanup = () => {};
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setSize(size, size);
-  renderer.setPixelRatio(window.devicePixelRatio);
+    try {
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+      camera.position.set(0, 0, 7.5);
 
-  // Five nested orbital rings
-  const ringsGeometry = new THREE.TorusGeometry(40, 8, 16, 48);
-  const ringsMaterial = new THREE.MeshStandardMaterial({
-    color: '#42D9FF',
-    roughness: 0.1,
-    metalness: 0.2,
-  });
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(dimension, dimension, false);
+      renderer.setClearColor(0x000000, 0);
+      renderer.domElement.setAttribute("aria-hidden", "true");
+      renderer.domElement.style.width = "100%";
+      renderer.domElement.style.height = "100%";
+      renderer.domElement.style.display = "block";
+      mount.appendChild(renderer.domElement);
 
-  const rings: THREE.Mesh[] = [];
-  for (let i = 0; i < 5; i++) {
-    const ring = new THREE.Mesh(ringsGeometry, ringsMaterial);
-    ring.rotation.x = Math.PI / 2;
-    ring.rotation.z = (i * Math.PI) / 5;
-    ring.scale.setScalar(1 + i * 0.2);
-    ring.position.set(
-      Math.sin(i * Math.PI / 5) * 50,
-      Math.cos(i * Math.PI / 5) * 50,
-      0
-    );
-    scene.add(ring);
-    rings.push(ring);
-  }
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const shouldAnimate = animate && !reducedMotion;
 
-  // Central crystalline aperture
-  const apertureGeometry = new THREE.SphereGeometry(15, 32, 32);
-  const apertureMaterial = new THREE.MeshStandardMaterial({
-    color: '#9B8CFF',
-    transparent: true,
-    opacity: 0.8,
-    metalness: 0.5,
-    roughness: 0.1,
-  });
-  const aperture = new THREE.Mesh(apertureGeometry, apertureMaterial);
-  scene.add(aperture);
-
-  // Particle system for subtle effects
-  const particlesGeometry = new THREE.BufferGeometry();
-  const particleCount = 500;
-  const positions = new Float32Array(particleCount * 3);
-  const colors = new Float32Array(particleCount * 3);
-
-  for (let i = 0; i < particleCount; i++) {
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(2 * Math.random() - 1);
-    const radius = 60 + Math.random() * 20;
-
-    positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-    positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-    positions[i * 3 + 2] = radius * Math.cos(phi);
-
-    const colorChoice = Math.random();
-    if (colorChoice < 0.5) {
-      positions[i * 3] *= 1.2;
-      positions[i * 3 + 1] *= 1.2;
-    }
-    // Cyan or violet particles
-    const isCyan = Math.random() > 0.5;
-    colors[i * 3] = isCyan ? 0.5 : 0.8; // r component
-    colors[i * 3 + 1] = isCyan ? 0.9 : 0.6; // g component
-    colors[i * 3 + 2] = isCyan ? 1.0 : 0.9; // b component
-  }
-
-  particlesGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  particlesGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
-  const particlesMaterial = new THREE.ShaderMaterial({
-    uniforms: {},
-    vertexShader: `
-      attribute float size;
-      varying float vSize;
-      varying vec3 vColor;
-      void main() {
-        vSize = size;
-        vColor = color;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = size * (300.0 / -position.z);
+      const ringGroup = new THREE.Group();
+      const ringGeometry = new THREE.TorusGeometry(1.55, 0.045, 16, 64);
+      const ringMaterials = [0x42d9ff, 0x627dff, 0x9b8cff, 0x42d9ff, 0x9b8cff].map(
+        (color, index) =>
+          new THREE.MeshStandardMaterial({
+            color,
+            roughness: 0.28,
+            metalness: 0.45,
+            transparent: true,
+            opacity: 0.52 + index * 0.09,
+          }),
+      );
+      for (let index = 0; index < 5; index += 1) {
+        const ring = new THREE.Mesh(ringGeometry, ringMaterials[index]);
+        ring.rotation.x = Math.PI / 2.35;
+        ring.rotation.z = (index * Math.PI) / 5;
+        ring.scale.setScalar(0.58 + index * 0.17);
+        ring.position.y = (index - 2) * 0.08;
+        ringGroup.add(ring);
       }
-    `,
-    fragmentShader: `
-      varying vec3 vColor;
-      void main() {
-        gl_FragColor = vec4(vColor, 1.0);
+      scene.add(ringGroup);
+
+      const apertureGeometry = new THREE.OctahedronGeometry(0.62, 0);
+      const apertureMaterial = new THREE.MeshStandardMaterial({
+        color: 0x9b8cff,
+        roughness: 0.16,
+        metalness: 0.62,
+        transparent: true,
+        opacity: 0.88,
+      });
+      const aperture = new THREE.Mesh(apertureGeometry, apertureMaterial);
+      scene.add(aperture);
+
+      const particleGeometry = new THREE.BufferGeometry();
+      const particleCount = 180;
+      const positions = new Float32Array(particleCount * 3);
+      for (let index = 0; index < particleCount; index += 1) {
+        const theta = index * 2.399963229728653;
+        const radius = 1.9 + (index % 9) * 0.08;
+        positions[index * 3] = Math.cos(theta) * radius;
+        positions[index * 3 + 1] = Math.sin(theta * 1.7) * radius * 0.45;
+        positions[index * 3 + 2] = Math.sin(theta) * radius * 0.55;
       }
-    `,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthTest: false,
-  });
+      particleGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const particleMaterial = new THREE.PointsMaterial({
+        color: 0x42d9ff,
+        size: 0.026,
+        transparent: true,
+        opacity: 0.68,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const particles = new THREE.Points(particleGeometry, particleMaterial);
+      scene.add(particles);
 
-  const particles = new THREE.Points(particlesGeometry, particlesMaterial);
-  scene.add(particles);
+      scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+      const cyanLight = new THREE.PointLight(0x42d9ff, 2.4, 20);
+      cyanLight.position.set(4, 3, 5);
+      scene.add(cyanLight);
+      const violetLight = new THREE.PointLight(0x9b8cff, 2.2, 20);
+      violetLight.position.set(-4, -2, 4);
+      scene.add(violetLight);
 
-  // Animation loop
-  let animateFlag = animate && !prefersReducedMotion;
-  let time = 0;
+      const clock = new THREE.Clock();
+      const render = () => {
+        if (cancelled || !renderer) return;
+        const elapsed = clock.getElapsedTime();
+        if (shouldAnimate) {
+          ringGroup.rotation.y = elapsed * 0.18;
+          ringGroup.rotation.x = Math.sin(elapsed * 0.22) * 0.08;
+          aperture.rotation.y = elapsed * 0.42;
+          aperture.rotation.x = elapsed * 0.18;
+          particles.rotation.y = elapsed * 0.05;
+        }
+        renderer.render(scene, camera);
+      };
 
-  function tick() {
-    time += 0.016;
+      const isVisible = () => !document.hidden && visibleByObserver;
+      const stop = () => {
+        if (frame) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        }
+      };
+      const tick = () => {
+        if (cancelled) return;
+        if (!isVisible()) {
+          stop();
+          return;
+        }
+        render();
+        if (shouldAnimate) frame = requestAnimationFrame(tick);
+      };
 
-    // Rotate rings
-    rings.forEach((ring, i) => {
-      ring.rotation.y += 0.005 * (i % 2 === 0 ? 1 : -1);
-    });
-
-    // Rotate aperture
-    aperture.rotation.y += 0.005;
-
-    // Update particles
-    if (particles.material instanceof THREE.ShaderMaterial) {
-      // Update particle positions for subtle animation
-      const positionsAttr = particles.geometry.attributes.position as THREE.BufferAttribute;
-      const positions = positionsAttr.array as Float32Array;
-      for (let i = 0; i < particleCount; i++) {
-        const i3 = i * 3;
-        positions[i3] += 0.01;
-        positions[i3 + 1] += 0.005;
-        positions[i3 + 2] += 0.002;
+      if (shouldAnimate) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        render();
       }
-      positionsAttr.needsUpdate = true;
+
+      const onVisibilityChange = () => {
+        if (!shouldAnimate) return;
+        if (isVisible()) {
+          if (!frame) frame = requestAnimationFrame(tick);
+        } else {
+          stop();
+        }
+      };
+      document.addEventListener("visibilitychange", onVisibilityChange);
+
+      if (typeof IntersectionObserver !== "undefined") {
+        observer = new IntersectionObserver(
+          (entries) => {
+            visibleByObserver = entries[0]?.isIntersecting ?? true;
+            onVisibilityChange();
+          },
+          { threshold: 0.05 },
+        );
+        observer.observe(mount);
+      }
+
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => {
+          if (!renderer) return;
+          const width = Math.max(1, Math.round(mount.clientWidth || dimension));
+          renderer.setSize(width, width, false);
+          camera.aspect = 1;
+          camera.updateProjectionMatrix();
+          render();
+        });
+        resizeObserver.observe(mount);
+      }
+
+      cleanup = () => {
+        cancelled = true;
+        stop();
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        observer?.disconnect();
+        resizeObserver?.disconnect();
+        ringGeometry.dispose();
+        ringMaterials.forEach((material) => material.dispose());
+        apertureGeometry.dispose();
+        apertureMaterial.dispose();
+        particleGeometry.dispose();
+        particleMaterial.dispose();
+        if (renderer) {
+          renderer.dispose();
+          if (renderer.domElement.parentNode === mount) mount.removeChild(renderer.domElement);
+        }
+      };
+      return cleanup;
+    } catch {
+      renderer?.dispose();
+      if (renderer && renderer.domElement.parentNode === mount) mount.removeChild(renderer.domElement);
+      fallbackRef.current?.();
+      return;
     }
+  }, [dimension, animate]);
 
-    renderer.render(scene, camera);
-
-    if (animateFlag) {
-      requestAnimationFrame(tick);
-    }
-  }
-
-  // Start animation if not reduced motion
-  if (animateFlag) {
-    tick();
-  }
-
-  // Handle window resize
-  window.addEventListener('resize', () => {
-    const newSize = Math.min(window.innerWidth, window.innerHeight) * 0.8;
-    container.style.width = `${newSize}px`;
-    container.style.height = `${newSize}px`;
-    canvas.width = newSize;
-    canvas.height = newSize;
-    renderer.setSize(newSize, newSize);
-    camera.aspect = newSize / newSize;
-    camera.updateProjectionMatrix();
-  });
-
-  // Mouse dragging for orbit control
-  let isDragging = false;
-  let startX = 0;
-  let startY = 0;
-
-  canvas.addEventListener('mousedown', (e) => {
-    if (!prefersReducedMotion) {
-      isDragging = true;
-      startX = e.clientX;
-      startY = e.clientY;
-    }
-  });
-
-  canvas.addEventListener('mousemove', (e) => {
-    if (!isDragging || prefersReducedMotion) return;
-    const deltaX = e.clientX - startX;
-    const deltaY = e.clientY - startY;
-    camera.rotation.y -= deltaX * 0.01;
-    camera.rotation.x -= deltaY * 0.01;
-    startX = e.clientX;
-    startY = e.clientY;
-  });
-
-  canvas.addEventListener('mouseup', () => {
-    isDragging = false;
-  });
-
-  canvas.addEventListener('mouseleave', () => {
-    isDragging = false;
-  });
-
-  container.appendChild(canvas);
-  return container;
+  return (
+    <div
+      ref={mountRef}
+      className={className}
+      style={{ width: dimension, height: dimension }}
+      aria-hidden="true"
+    />
+  );
 }

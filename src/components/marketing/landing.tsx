@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * Seriesight fixture-demo landing page (hash route `#/`).
+ * Seriesight fixture-demo landing page (`/`).
  * The page describes the interactive demo without implying live data access,
  * commercial availability, or unauthenticated production readiness.
  */
 import { SiteHeader, SiteFooter } from "./site-chrome";
-import { SeriesCore } from "@/components/brand/logo";
+import { SeriesCoreStage } from "@/components/fx/series-core-stage";
 import {
   ApertureGlyph,
   RadarGlyph,
@@ -24,7 +24,7 @@ import {
   ConfidenceGlyph,
 } from "@/components/icons/seriesight-icons";
 import { FAQS, HOWTO_STEPS, CONTACT_EMAIL } from "@/lib/commercial";
-import { useHashRoute } from "@/hooks/use-hash-route";
+import { useAppRoute } from "@/hooks/use-app-route";
 import { Tilt3D, Reveal, StaggerContainer, RevealItem, Magnetic, Beat } from "@/components/fx/motion";
 
 const WORKSPACES = [
@@ -177,7 +177,7 @@ function LandingFaq() {
 }
 
 export function LandingPage() {
-  const [, navigate] = useHashRoute();
+  const [, navigate] = useAppRoute();
   const openDemo = () => navigate("signin");
 
   return (
@@ -235,7 +235,7 @@ export function LandingPage() {
 
             <div className="hidden justify-center lg:flex" aria-hidden="true">
               <Tilt3D max={9} className="float-y">
-                <SeriesCore size={380} />
+                <SeriesCoreStage size={380} />
               </Tilt3D>
             </div>
           </div>
@@ -418,7 +418,7 @@ export function LandingPage() {
               <div className="rounded-[28px] border border-[var(--border-active)] bg-[var(--surface-1)] p-3 shadow-[0_24px_80px_rgba(0,0,0,0.5)]">
                 <div className="rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-void)] p-4">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] tracking-[0.2em] text-[var(--text-muted)]">SERIESIGHT · DRAFT</span>
+                    <span className="font-mono text-[10px] tracking-[0.2em] text-[var(--text-muted)]">Seriesight · Draft</span>
                     <span className="rounded-full bg-[var(--accent-cyan)]/15 px-2 py-0.5 text-[9px] font-semibold text-[var(--accent-cyan)]">DEMO</span>
                   </div>
                   <div className="mt-4 space-y-2.5">
@@ -495,12 +495,12 @@ export function LandingPage() {
             id="pricing-title"
             eyebrow="License & availability"
             title="A public demo, not a paid service"
-            lede="This repository is licensed under the Business Source License 1.1. Redistribution and non-production use follow the license; production use requires the separate authorization described there. Experimental billing APIs are unauthenticated and are not for use with real funds."
+            lede="This repository is licensed under the Apache License 2.0. You may use, modify and redistribute the source code under its terms, including commercially, subject to the license conditions. Experimental billing APIs are unauthenticated and are not for use with real funds."
           />
           <div className="mx-auto mt-10 grid max-w-[900px] gap-4 sm:grid-cols-2">
             <a href="https://github.com/BROCKUGANDA/seriesight/blob/staging/LICENSE" target="_blank" rel="noreferrer" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-5 transition-colors hover:border-[var(--accent-cyan)]">
               <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">Read the source license</h3>
-              <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">Review the BSL 1.1 parameters, change date and change license before redistribution or deployment.</p>
+              <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">Review the Apache-2.0 terms before redistribution or deployment.</p>
             </a>
             <a href="https://github.com/BROCKUGANDA/seriesight/blob/staging/docs/SECURITY.md" target="_blank" rel="noreferrer" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] p-5 transition-colors hover:border-[var(--accent-cyan)]">
               <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">Review deployment boundaries</h3>
@@ -581,7 +581,7 @@ export function LandingPage() {
               </button>
             </div>
             <p className="mt-4 text-xs text-[var(--text-muted)]">
-              For commercial-use authorization, contact <a href={`mailto:${CONTACT_EMAIL}`} className="text-[var(--accent-cyan)] underline underline-offset-2">{CONTACT_EMAIL}</a>.
+              For data-provider licensing questions, contact <a href={`mailto:${CONTACT_EMAIL}`} className="text-[var(--accent-cyan)] underline underline-offset-2">{CONTACT_EMAIL}</a>.
             </p>
           </div>
         </section>

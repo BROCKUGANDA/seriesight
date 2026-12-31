@@ -9,12 +9,13 @@
  * Local demo profile, notification centre, command palette and optional haptics.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useTheme } from "next-themes";
-import { useHashRoute } from "@/hooks/use-hash-route";
+import Link from "next/link";
+import { useAppRoute } from "@/hooks/use-app-route";
 import {
   WORKSPACE_GROUPS,
   WORKSPACE_ROUTE_DEFS,
   WORKSPACE_ROUTE_IDS,
+  routeHref,
   type WorkspaceGlyphKey,
   type WorkspaceRoute,
 } from "@/lib/workspace-routes";
@@ -98,9 +99,7 @@ const MORE_ROUTES: WorkspaceRoute[] = WORKSPACE_ROUTE_IDS.filter(
 );
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const [route, navigate] = useHashRoute();
-  const { resolvedTheme, setTheme } = useTheme();
-  const lightTheme = resolvedTheme === "light";
+  const [route, navigate] = useAppRoute();
   const toast = useWorkspaceStore((s) => s.toast);
   const clearToast = useWorkspaceStore((s) => s.clearToast);
   const pushToast = useWorkspaceStore((s) => s.pushToast);
@@ -179,13 +178,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const go = (r: WorkspaceRoute) => {
-    navigate(r);
+  const closeOverlays = () => {
     setNavOpen(false);
     setPaletteOpen(false);
     setUserMenuOpen(false);
     setNotifOpen(false);
     haptic("pick", hapticsEnabled);
+  };
+
+  const go = (r: WorkspaceRoute) => {
+    closeOverlays();
+    navigate(r);
   };
 
   const activeLabel = NAV.find((n) => n.id === route)?.label ?? "Command Center";
@@ -260,9 +263,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         role={!isDesktop && navOpen ? "dialog" : "complementary"}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5">
-          <button type="button" onClick={() => go("dashboard")} className="text-left" aria-label="Seriesight home — Command Center">
+          <Link href="/dashboard" onClick={closeOverlays} className="text-left" aria-label="Seriesight home — Command Center">
             <SeriesightWordmark />
-          </button>
+          </Link>
           <button
             ref={closeNavButtonRef}
             type="button"
@@ -283,10 +286,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 const active = route === item.id;
                 const Glyph = item.glyph;
                 return (
-                  <button
+                  <Link
                     key={item.id}
-                    type="button"
-                    onClick={() => go(item.id)}
+                    href={routeHref(item.id)}
+                    onClick={closeOverlays}
                     aria-current={active ? "page" : undefined}
                     data-active={active}
                     className={`nav-underline press-fx flex min-h-[48px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${
@@ -302,7 +305,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <span className="block truncate text-[13px] font-medium leading-tight">{item.label}</span>
                       <span className="block truncate text-[10px] leading-tight text-[var(--text-muted)]">{item.hint}</span>
                     </span>
-                  </button>
+                  </Link>
                 );
               })}
             </div>
@@ -314,15 +317,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             Active data source and coverage limits are shown above each workspace. Workspace tools persist per workspace; fixture records remain clearly labelled.
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px]">
-            <button type="button" onClick={() => go("pricing")} className="text-[var(--accent-cyan)] hover:underline">
+            <Link href="/pricing" onClick={closeOverlays} className="text-[var(--accent-cyan)] hover:underline">
               Pricing
-            </button>
-            <button type="button" onClick={() => go("terms")} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+            </Link>
+            <Link href="/terms" onClick={closeOverlays} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
               Terms
-            </button>
-            <button type="button" onClick={() => go("privacy")} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+            </Link>
+            <Link href="/privacy" onClick={closeOverlays} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
               Privacy
-            </button>
+            </Link>
           </div>
         </div>
       </aside>
@@ -474,15 +477,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTheme(lightTheme ? "dark" : "light")}
-                  aria-pressed={lightTheme}
-                  className="press-fx mt-1 flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 text-[13px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]"
-                >
-                  <ApertureGlyph size={15} />
-                  Theme: {lightTheme ? "light" : "dark"}
-                </button>
-                <button
-                  type="button"
                   onClick={() => {
                     runCommand("signout");
                   }}
@@ -515,16 +509,16 @@ export function AppShell({ children }: { children: ReactNode }) {
               Seriesight — pre-match coaching intelligence. Does not lock picks or inject into the live game.
             </span>
             <span className="flex items-center gap-3">
-              <button type="button" onClick={() => go("pricing")} className="text-[var(--accent-cyan)] hover:underline">
+              <Link href="/pricing" className="text-[var(--accent-cyan)] hover:underline">
                 Pricing
-              </button>
-              <button type="button" onClick={() => go("terms")} className="hover:text-[var(--text-secondary)]">
+              </Link>
+              <Link href="/terms" className="hover:text-[var(--text-secondary)]">
                 Terms
-              </button>
-              <button type="button" onClick={() => go("privacy")} className="hover:text-[var(--text-secondary)]">
+              </Link>
+              <Link href="/privacy" className="hover:text-[var(--text-secondary)]">
                 Privacy
-              </button>
-              <span className="font-mono">v2.0 · volt-arena</span>
+              </Link>
+              <span className="font-mono">Seriesight · v2.0</span>
             </span>
           </div>
         </footer>
@@ -540,10 +534,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             const active = route === tab.id;
             const Glyph = tab.glyph;
             return (
-              <button
+              <Link
                 key={tab.id}
-                type="button"
-                onClick={() => go(tab.id)}
+                href={routeHref(tab.id)}
+                onClick={closeOverlays}
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-[56px] flex-col items-center justify-center gap-1 px-2 pt-1.5 ${
                   active ? "text-[var(--accent-cyan)]" : "text-[var(--text-muted)]"
@@ -555,7 +549,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-hidden="true"
                   className={`mt-0.5 h-0.5 w-8 rounded-full ${active ? "bg-[var(--accent-cyan)]" : "bg-transparent"}`}
                 />
-              </button>
+              </Link>
             );
           })}
           <button

@@ -13,7 +13,7 @@ export const GET = handler(async (req) => {
       metadataVersion: staticData.version,
       metadataSource: staticData.source,
       warnings: staticData.warnings,
-      champions: searchChampions(q),
+      champions: searchChampions(q, staticData.champions),
     },
     req,
   );

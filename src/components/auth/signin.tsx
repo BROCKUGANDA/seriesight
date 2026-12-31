@@ -9,7 +9,8 @@ import { useAuthStore } from "@/store/auth";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
 import { SeriesCore, SeriesightWordmark } from "@/components/brand/logo";
 import { Tilt3D, Magnetic } from "@/components/fx/motion";
-import { useHashRoute } from "@/hooks/use-hash-route";
+import { useAppRoute } from "@/hooks/use-app-route";
+import { isWorkspaceRoute } from "@/lib/workspace-routes";
 
 const PROOF_POINTS = [
   "Explore the fixture workspaces and Fearless draft engine",
@@ -21,7 +22,7 @@ export function SignInScreen() {
   const signInJudge = useAuthStore((s) => s.signInJudge);
   const pushToast = useWorkspaceStore((s) => s.pushToast);
   const hapticsEnabled = useWorkspaceStore((s) => s.hapticsEnabled);
-  const [, navigate] = useHashRoute();
+  const [currentRoute, navigate] = useAppRoute();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [register, setRegister] = useState(false);
@@ -31,7 +32,8 @@ export function SignInScreen() {
 
   const enterWorkspace = (message: string) => {
     pushToast(message, "ok");
-    navigate("dashboard");
+    // Return to the protected route the visitor tried to open, else the Command Center.
+    navigate(isWorkspaceRoute(currentRoute) ? currentRoute : "dashboard");
   };
 
   const onJudge = async () => {

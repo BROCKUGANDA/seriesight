@@ -2,7 +2,7 @@
   "name": "seriesight",
   "version": "0.3.0",
   "private": true,
-  "license": "BSL-1.1",
+  "license": "Apache-2.0",
   "description": "Interactive League of Legends pre-match coaching demo with Fearless Draft planning.",
   "scripts": {
     "dev": "next dev -p 3000 2>&1 | tee dev.log",

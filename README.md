@@ -15,13 +15,13 @@ Explore the workflow from opponent scouting to a versioned draft and multi-game 
 
 ## Judges: open the demo
 
-Visit **https://seriesight.aiazimara.com/#/signin** and click **Enter fixture demo**. No registration, email, password, payment, or GRID account is required. The server issues an expiring cookie and a separate fixture sandbox for each visitor; it does not grant coach access. Start with the five-minute walkthrough below.
+Visit **https://seriesight.aiazimara.com/signin** and click **Enter fixture demo**. No registration, email, password, payment, or GRID account is required. The server issues an expiring cookie and a separate fixture sandbox for each visitor; it does not grant coach access. Start with the five-minute walkthrough below.
 
 The demo answers opponent tendency and later-game Fearless availability questions using clearly labelled deterministic fixtures. Recommendation scores remain explainable heuristics, **not predicted win rates**. The separate win-probability model requires imported real outcomes, chronological training/calibration/test sets, and stage-specific quality checks; it abstains without sufficient validated data. See [model methodology](docs/WIN_PROBABILITY.md). Official GRID access is optional and server-side; the fixture experience remains reproducible without a key.
 
 **Coach accounts:** use **Have an invitation? Create account** with the operator's invitation code, email, and a password of at least 12 characters. Accounts own separate draft workspaces. Configure `AUTH_INVITE_CODE` privately on the server to enable registration; never publish it in this README. There is no email verification or password-recovery service yet. Judge access remains available without the invitation.
 
-Reproduce locally with Bun 1.x: `bun install --frozen-lockfile`, `bun run db:generate`, `bunx prisma db push`, then `bun run dev`. Open `http://localhost:3000/#/signin`. Run `bun run test`, `bun run typecheck`, `bun run lint`, `bun run build`, and `bun run test:e2e` (Playwright flagship journeys; set `PW_CHANNEL=msedge` to use the local Edge channel) separately for cross-platform verification. See [the VPS runbook](docs/VPS_DEPLOY.md) for block-storage deployment and persistent PostgreSQL verification.
+Reproduce locally with Bun 1.x: `bun install --frozen-lockfile`, `bun run db:generate`, `bunx prisma db push`, then `bun run dev`. Open `http://localhost:3000/signin`. Run `bun run test`, `bun run typecheck`, `bun run lint`, `bun run build`, and `bun run test:e2e` (Playwright flagship journeys; set `PW_CHANNEL=msedge` to use the local Edge channel) separately for cross-platform verification. See [the VPS runbook](docs/VPS_DEPLOY.md) for block-storage deployment and persistent PostgreSQL verification.
 
 Run `node scripts/judge-smoke.mjs https://seriesight.aiazimara.com` for API checks in a newly issued sandbox. Append `--draft` to create one illustrative BO5 draft and verify legal actions, persistence, and stale-write rejection. The script revokes its session afterwards; it never reads or modifies other workspaces.
 
@@ -29,14 +29,14 @@ Run `node scripts/judge-smoke.mjs https://seriesight.aiazimara.com` for API chec
 
 | Workspace | Route | Highlights |
 |---|---|---|
-| Command Center | `#/dashboard` | Fixture-derived metrics with evidence links, priority scouting notes, draft preparation |
-| Opponent Intelligence | `#/scouting` | Team directory, tournament/patch/side/game filters, pick/ban frequency with Wilson 95% intervals, engine-detected tendencies, observed-fact vs interpretation briefs, player pools |
-| Macro Atlas | `#/macro` | Six objective modules + an explicitly **unavailable** economy module, configurable interval breakdowns, clickable per-game event timeline |
-| Draft Room | `#/draft` | BO1/BO3/BO5, tournament 10-ban/10-pick sequence, Hard/Soft/Standard Fearless, role assignment, undo/redo/reset, optimistic-concurrency version stamps, transparent 0-100 recommendation scores |
-| Series Lab | `#/series-lab` | Five-game series board, Fearless restriction ledger, pool tracking, counterfactual pick-swap simulator, series strategy map |
-| Evidence Ledger | `#/evidence` | Every statistic resolves to a deterministic evidence record (provenance, numerator/denominator, CI, limitations) |
-| Data Sources | `#/data-sources` | GRID connection panel with the full status catalogue, circuit breaker, static-data adapter status, six-stage import pipeline, labelled fixture dataset |
-| Workspace Settings | `#/settings` | Role policy, haptics preference, reduced-motion status, data-retention and licensing boundaries |
+| Command Center | `/dashboard` | Fixture-derived metrics with evidence links, priority scouting notes, draft preparation |
+| Opponent Intelligence | `/scouting` | Team directory, tournament/patch/side/game filters, pick/ban frequency with Wilson 95% intervals, engine-detected tendencies, observed-fact vs interpretation briefs, player pools |
+| Macro Atlas | `/macro` | Six objective modules + an explicitly **unavailable** economy module, configurable interval breakdowns, clickable per-game event timeline |
+| Draft Room | `/draft` | BO1/BO3/BO5, built-in or custom tournament sequences, configurable champion pools, Hard/Soft/Standard Fearless, role assignment, undo/redo/reset, optimistic-concurrency version stamps, transparent 0-100 recommendation scores |
+| Series Lab | `/series-lab` | Five-game series board, Fearless restriction ledger, pool tracking, counterfactual pick-swap simulator, series strategy map |
+| Evidence Ledger | `/evidence` | Every statistic resolves to a deterministic evidence record (provenance, numerator/denominator, CI, limitations) |
+| Data Sources | `/data-sources` | GRID connection panel with the full status catalogue, circuit breaker, static-data adapter status, six-stage import pipeline, labelled fixture dataset |
+| Workspace Settings | `/settings` | Role policy, haptics preference, reduced-motion status, data-retention and licensing boundaries |
 
 ### Engineering substance
 
@@ -94,7 +94,7 @@ Seriesight has invite-based coach authentication, salted password hashes, expiri
 
 Phase 2 adds email verification and password recovery through Resend, owner/coach enforcement on billing mutations, tenant-scoped payment history, signed operational alerting, role-aware UI gating for import and invitation actions, and an executable backup-restore drill script. Billing APIs are now available to authorized workspace owners; integration management APIs remain opt-in until webhook egress and inbound adapter authorization are reviewed.
 
-Before public launch, complete an independent security review, configure transactional email and alerting secrets, perform the backup-restore drill on the production volume, and enable integration APIs only after egress review. Production use also requires separate authorization under the Business Source License and compliance with applicable GRID data terms; non-production use and redistribution are governed by the license itself. Commercial production licensing and a Cloud9 negotiation draft are set out in [`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md). See [`docs/SECURITY.md`](docs/SECURITY.md) and [`LICENSE`](LICENSE).
+Before public launch, complete an independent security review, configure transactional email and alerting secrets, perform the backup-restore drill on the production volume, and enable integration APIs only after egress review. Any use of GRID data remains subject to applicable GRID data terms; the source code is licensed under Apache-2.0. See [`docs/SECURITY.md`](docs/SECURITY.md) and [`LICENSE`](LICENSE).
 
 ## Branches & release automation
 
@@ -161,7 +161,6 @@ Experimental payment endpoints are omitted from this user-facing API list. They 
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — production runbook, database provisioning
 - [`docs/AI_WORKFLOW_STORY.md`](docs/AI_WORKFLOW_STORY.md) — tooling and AI-assisted workflow evidence
 - [`NOTICE.md`](NOTICE.md) — third-party components and their licenses
-- [`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md) — commercial production license information and Cloud9 negotiation draft
 
 ## Scope and boundaries
 
@@ -169,8 +168,6 @@ Seriesight is a **pre-match** tool. It does not replace the game client, execute
 
 ## License
 
-**Business Source License 1.1** — see [LICENSE](LICENSE).
+**Apache License 2.0** — see [LICENSE](LICENSE).
 
-In short: you may read, use, modify and redistribute Seriesight as allowed by the BSL 1.1 terms. **Production use requires separate authorization** before the change date; the license does not prohibit all commercial non-production activity. On **2030-11-18**, the code converts to **GNU GPL version 2.0 or later**. BSL 1.1 is source-available, not an OSI-approved open-source license; see [NOTICE.md](NOTICE.md) for third-party components and their separate licenses.
-
-**Commercial licensing / sale.** The copyright owner, Otema Okot Araa Andrew, retains all commercial rights and offers a separate commercial production license or acquisition to organizations such as Cloud9. See [`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md) for the commercial terms and Cloud9 negotiation draft. Any commercial GRID data use, Riot/Data Dragon use and third-party component use remains subject to the applicable provider and third-party terms.
+Seriesight's original source code is licensed under the Apache License 2.0, copyright 2026 Otema Okot Araa Andrew. You may use, modify and redistribute the code under its terms, including commercially, subject to the license conditions. Third-party components keep their own licenses; see [NOTICE.md](NOTICE.md). Any GRID, Riot Games/Data Dragon, or other third-party data remains subject to the applicable provider terms.

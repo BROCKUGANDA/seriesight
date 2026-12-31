@@ -37,7 +37,7 @@ async function issueToken(userId: string, email: string, purpose: "verify_email"
     },
   });
   const route = purpose === "verify_email" ? "verify-email" : "reset-password";
-  const link = `${appOrigin()}/#/signin?${route}=${token}`;
+  const link = `${appOrigin()}/signin?${route}=${token}`;
   const subject = purpose === "verify_email" ? "Verify your Seriesight email" : "Reset your Seriesight password";
   const text = purpose === "verify_email"
     ? `Open this link to verify your email:\n${link}\n\nIf you did not create this account, ignore this message.`

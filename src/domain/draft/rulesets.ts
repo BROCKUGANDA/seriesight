@@ -6,7 +6,8 @@
  *   BAN1: B R B R B R (6) · PICK1: B R R B (4) · BAN2: R B R B (4) · PICK2: B R R B B R (6)
  * = 10 bans + 10 picks = 20 ordered slots per game.
  */
-import type { DraftPhase, DraftRuleset, DraftRulesetAction, FearlessMode, RestrictionScope, SeriesFormat } from "@/domain/types";
+import type { DraftActionType, DraftPhase, DraftRuleset, DraftRulesetAction, FearlessMode, RestrictionScope, SeriesFormat, Side } from "@/domain/types";
+import { ERRORS } from "@/domain/errors";
 
 type Slot = { type: "ban" | "pick"; side: "BLUE" | "RED"; phase: DraftPhase };
 
@@ -34,6 +35,10 @@ export const STANDARD_SLOTS: Slot[] = [
 ];
 
 export const STANDARD_SEQUENCE: DraftRulesetAction[] = STANDARD_SLOTS.map((s, i) => ({ order: i + 1, ...s }));
+
+const CUSTOM_ACTION_PHASES: readonly DraftPhase[] = ["BAN_PHASE_1", "PICK_PHASE_1", "BAN_PHASE_2", "PICK_PHASE_2"];
+const CUSTOM_ACTION_TYPES: readonly DraftActionType[] = ["ban", "pick"];
+const CUSTOM_SIDES: readonly Side[] = ["BLUE", "RED"];
 
 const FEARLESS_LABEL: Record<FearlessMode, string> = {
   none: "Standard draft — champions re-available every game",
@@ -73,6 +78,58 @@ export const RULESETS: DraftRuleset[] = [
 ];
 
 export const RULESET_INDEX = new Map(RULESETS.map((r) => [r.id, r]));
+
+export interface CustomRulesetInput {
+  format: SeriesFormat;
+  mode: FearlessMode;
+  scope: RestrictionScope;
+  name?: string;
+  sequence: DraftRulesetAction[];
+  restrictPicks?: boolean;
+  restrictBans?: boolean;
+}
+
+export function validateActionSequence(sequence: DraftRulesetAction[]): DraftRulesetAction[] {
+  if (!Array.isArray(sequence) || sequence.length < 1) throw ERRORS.validation("A custom ruleset needs at least one action.");
+  if (sequence.length > 40) throw ERRORS.validation("A custom ruleset can contain at most 40 actions.");
+  const suppliedOrders = sequence.map((slot) => slot.order).filter((order): order is number => Number.isFinite(order));
+  if (suppliedOrders.length > 0) {
+    const unique = new Set(suppliedOrders);
+    if (unique.size !== suppliedOrders.length || suppliedOrders.some((order, index) => order !== index + 1)) {
+      throw ERRORS.validation("Action sequence orders must be unique and sequential.");
+    }
+  }
+  return sequence.map((slot, index) => {
+    if (!CUSTOM_ACTION_TYPES.includes(slot.type)) throw ERRORS.validation(`Action ${index + 1} has an unsupported type.`);
+    if (!CUSTOM_SIDES.includes(slot.side)) throw ERRORS.validation(`Action ${index + 1} has an unsupported side.`);
+    if (!CUSTOM_ACTION_PHASES.includes(slot.phase)) throw ERRORS.validation(`Action ${index + 1} has an unsupported phase.`);
+    return { order: index + 1, type: slot.type, side: slot.side, phase: slot.phase };
+  });
+}
+
+export function buildCustomRuleset(input: CustomRulesetInput): DraftRuleset {
+  const actionSequence = validateActionSequence(input.sequence);
+  if (!actionSequence.some((slot) => slot.type === "pick" && slot.side === "BLUE") || !actionSequence.some((slot) => slot.type === "pick" && slot.side === "RED")) {
+    throw ERRORS.validation("A custom ruleset must include at least one BLUE pick and one RED pick.");
+  }
+  const bans = actionSequence.filter((slot) => slot.type === "ban").length;
+  const picks = actionSequence.length - bans;
+  return {
+    id: "custom",
+    name: input.name?.trim() || "Custom tournament rules",
+    description: `Custom tournament sequence: ${actionSequence.length} actions (${bans} bans / ${picks} picks).`,
+    format: input.format,
+    mode: input.mode,
+    restrictionsScope: input.scope,
+    restrictPicks: input.restrictPicks ?? true,
+    restrictBans: input.restrictBans ?? false,
+    actionSequence,
+  };
+}
+
+export function banSlotsFor(side: Side, sequence: DraftRulesetAction[]): number {
+  return sequence.filter((slot) => slot.type === "ban" && slot.side === side).length;
+}
 
 export function rulesetById(id: string): DraftRuleset | undefined {
   return RULESET_INDEX.get(id);

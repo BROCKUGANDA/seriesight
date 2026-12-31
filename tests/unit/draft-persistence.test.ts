@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { AuthenticatedRequest as NextRequest } from "../helpers/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/domain/errors";
-import { createSession, applyDraftAction, resetGame } from "@/services/draft";
+import { createSession, applyDraftAction, getSession, resetGame, DEFAULT_POOL } from "@/services/draft";
 import { POST as actionsPOST } from "@/app/api/draft/sessions/[sessionId]/actions/route";
 import { POST as finalizePOST } from "@/app/api/draft/sessions/[sessionId]/finalize/route";
 import { POST as nextGamePOST } from "@/app/api/draft/sessions/[sessionId]/next-game/route";
@@ -22,6 +22,45 @@ async function newSession(): Promise<string> {
   createdSessionIds.push(session.id);
   return session.id;
 }
+
+describe("custom draft ruleset persistence", () => {
+  it("persists a custom sequence and reduced champion pool across a reload", async () => {
+    const customSequence = [
+      { order: 1, type: "ban" as const, side: "BLUE" as const, phase: "BAN_PHASE_1" as const },
+      { order: 2, type: "ban" as const, side: "RED" as const, phase: "BAN_PHASE_1" as const },
+      { order: 3, type: "pick" as const, side: "BLUE" as const, phase: "PICK_PHASE_1" as const },
+      { order: 4, type: "pick" as const, side: "RED" as const, phase: "PICK_PHASE_1" as const },
+    ];
+    const pool = DEFAULT_POOL.slice(0, 20);
+    const session = await createSession({
+      opponentTeamId: "NVX",
+      format: "BO3",
+      rulesetId: "custom",
+      customSequence,
+      rulesetName: "Scrim BO3",
+      modeOverride: "none",
+      pool,
+    });
+    createdSessionIds.push(session.id);
+
+    const reloaded = await getSession(session.id);
+    expect(reloaded.ruleset?.name).toBe("Scrim BO3");
+    expect(reloaded.ruleset?.actionSequence).toHaveLength(4);
+    expect(reloaded.ruleset?.actionSequence.map((slot) => `${slot.type}:${slot.side}`)).toEqual(["ban:BLUE", "ban:RED", "pick:BLUE", "pick:RED"]);
+    expect(reloaded.pool).toEqual(pool);
+    expect(reloaded.games[0].blue.bans).toHaveLength(1);
+    expect(reloaded.games[0].red.bans).toHaveLength(1);
+  });
+
+  it("rejects a malformed custom sequence without creating a session", async () => {
+    await expect(createSession({
+      opponentTeamId: "NVX",
+      format: "BO1",
+      rulesetId: "custom",
+      customSequence: [],
+    })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  });
+});
 
 describe("draft mutation API version validation", () => {
   const routes: { name: string; handler: typeof actionsPOST; body: Record<string, unknown> }[] = [

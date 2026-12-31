@@ -3,7 +3,7 @@
 /** Global error boundary — last resort when the root layout itself fails. */
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <html lang="en" data-theme="dark">
+    <html lang="en" className="dark">
       <body style={{ background: "#080C14", color: "#F2F6FC", fontFamily: "system-ui, sans-serif" }}>
         <div style={{ display: "flex", minHeight: "100vh", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 20, padding: 24 }}>
           <svg width="48" height="48" viewBox="0 0 32 32" fill="none" aria-hidden="true">

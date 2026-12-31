@@ -43,7 +43,7 @@ export function SeriesightWordmark({ compact = false }: { compact?: boolean }) {
       <SeriesightSymbol size={26} />
       <span className="flex flex-col leading-none">
         <span className="font-semibold tracking-[0.18em] text-[15px] text-[var(--text-primary)]">
-          SERIESIGHT
+          Seriesight
         </span>
         {!compact && (
           <span className="mt-1 text-[10px] tracking-[0.32em] text-[var(--text-muted)] uppercase">
