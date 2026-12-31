@@ -162,6 +162,19 @@ test("draft undo, redo and stale-version rejection keep the board intact", async
   await expect(page.getByText("1/20 actions", { exact: false })).toBeVisible();
 });
 
+test("normal and demo users cannot access admin routes", async ({ page }) => {
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/signin\?next=%2Fadmin/);
+  await page.getByRole("button", { name: "Enter fixture demo" }).click();
+  await expect(page.getByRole("heading", { name: "Prepare with the series in view." })).toBeVisible({ timeout: 20_000 });
+
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/dashboard\?access=admin_required/);
+  const api = await page.request.get("/api/admin/overview");
+  expect(api.status()).toBe(403);
+  expect((await api.json()).error.code).toBe("ACCESS_DENIED");
+});
+
 test("reduced motion renders the SVG Series Core fallback", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await enterFixtureDemo(page);

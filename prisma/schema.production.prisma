@@ -26,6 +26,7 @@ model AuthUserRecord {
   passwordHash    String
   workspaceId     String    @unique @default(uuid())
   emailVerifiedAt DateTime?
+  systemRole      String    @default("user")
   createdAt       DateTime  @default(now())
 
   organizations OrganizationRecord[]           @relation("OrganizationOwner")

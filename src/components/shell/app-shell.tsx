@@ -475,6 +475,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <CompositionGlyph size={15} />
                   Workspace settings
                 </button>
+                {user?.isAdmin && (
+                  <Link
+                    href="/admin"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="press-fx mt-1 flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 text-[13px] text-[var(--accent-violet)] transition-colors hover:bg-[var(--surface-2)]"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M12 3 5 6v5c0 4.6 2.9 8.4 7 10 4.1-1.6 7-5.4 7-10V6l-7-3Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+                      <path d="M9 12.2 11.1 14.3 15.2 10" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    Admin console
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={() => {

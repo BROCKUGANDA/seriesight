@@ -23,7 +23,7 @@ async function coach() {
   workspaceIds.push(workspaceId);
   const identity: Identity = {
     userId: user.id, workspaceId, name: user.name, email: user.email,
-    kind: "coach", role: "Private coach workspace", signedInAt: new Date().toISOString(), emailVerified: true,
+    kind: "coach", role: "Private coach workspace", signedInAt: new Date().toISOString(), emailVerified: true, isAdmin: false,
   };
   return identity;
 }

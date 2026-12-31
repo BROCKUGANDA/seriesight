@@ -103,7 +103,7 @@ describe("server-side authentication", () => {
     await expect(createSession({ opponentTeamId: "NVX", format: "BO5", rulesetId: "ff-hard-bo5" })).rejects.toMatchObject({ code: "SESSION_EXPIRED" });
     const workspaceId = `test-${randomUUID()}`;
     workspaces.push(workspaceId);
-    const identity: Identity = { userId: null, workspaceId, name: "test", email: "test@local.invalid", kind: "judge", role: "test", signedInAt: new Date().toISOString() };
+    const identity: Identity = { userId: null, workspaceId, name: "test", email: "test@local.invalid", kind: "judge", role: "test", signedInAt: new Date().toISOString(), isAdmin: false };
     const created = await identityContext.run(identity, () => createSession({ opponentTeamId: "NVX", format: "BO5", rulesetId: "ff-hard-bo5" }));
     await expect(identityContext.run({ ...identity, workspaceId: "another" }, () => getSession(created.id))).rejects.toMatchObject({ code: "NOT_FOUND" });
   });

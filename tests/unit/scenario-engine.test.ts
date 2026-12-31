@@ -35,6 +35,7 @@ const identityA: Identity = {
   kind: "judge",
   role: "Test sandbox",
   signedInAt: new Date().toISOString(),
+  isAdmin: false,
 };
 
 function asA<T>(fn: () => Promise<T>): Promise<T> {

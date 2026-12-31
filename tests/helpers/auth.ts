@@ -7,7 +7,7 @@ import { identityContext, SESSION_COOKIE, tokenDigest, type Identity } from "@/l
 const token = randomBytes(32).toString("hex");
 export const testIdentity: Identity = {
   userId: null, workspaceId: `test-${randomUUID()}`, name: "Test demo", email: "test@local.invalid",
-  kind: "judge", role: "Test sandbox", signedInAt: new Date().toISOString(),
+  kind: "judge", role: "Test sandbox", signedInAt: new Date().toISOString(), isAdmin: false,
 };
 beforeAll(async () => {
   await db.authSessionRecord.create({ data: { tokenHash: tokenDigest(token), workspaceId: testIdentity.workspaceId, expiresAt: new Date(Date.now() + 3600000) } });

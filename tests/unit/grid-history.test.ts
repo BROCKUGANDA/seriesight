@@ -15,7 +15,7 @@ vi.mock("@/lib/db", () => ({ db: {
   },
 } }));
 
-const identity = (workspaceId: string, kind: Identity["kind"] = "coach"): Identity => ({ workspaceId, kind, userId: kind === "coach" ? workspaceId : null, name: "Test", email: "test@example.invalid", role: "test", signedInAt: "2026-01-01T00:00:00Z" });
+const identity = (workspaceId: string, kind: Identity["kind"] = "coach"): Identity => ({ workspaceId, kind, userId: kind === "coach" ? workspaceId : null, name: "Test", email: "test@example.invalid", role: "test", signedInAt: "2026-01-01T00:00:00Z", isAdmin: false });
 // Deliberately synthetic provider payload; never presented as actual GRID data.
 function payload() {
   const teams = [{ id: "a", name: "Synthetic A" }, { id: "b", name: "Synthetic B" }];

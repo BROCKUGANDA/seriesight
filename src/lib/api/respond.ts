@@ -118,6 +118,10 @@ export function handler<A extends unknown[]>(
 
       if (!identity) return await fn(req, ...rest);
 
+      if (path.startsWith("/api/admin/") && !identity.isAdmin) {
+        throw authError("Administrator access required.", true);
+      }
+
       if (
         identity.kind === "coach" &&
         process.env.REQUIRE_EMAIL_VERIFICATION === "true" &&

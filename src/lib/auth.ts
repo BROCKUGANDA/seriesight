@@ -8,6 +8,14 @@ import { AppError } from "@/domain/errors";
 const scrypt = promisify(scryptCallback);
 export const SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-seriesight" : "seriesight-session";
 const SESSION_SECONDS = 60 * 60 * 12;
+export const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: SESSION_SECONDS,
+  priority: "high" as const,
+};
 export interface Identity {
   userId: string | null;
   workspaceId: string;
@@ -17,6 +25,8 @@ export interface Identity {
   role: string;
   signedInAt: string;
   emailVerified?: boolean;
+  /** System-wide administrator role (separate from organization membership roles). */
+  isAdmin: boolean;
 }
 export const identityContext = new AsyncLocalStorage<Identity>();
 export function authError(message = "Sign in to continue.", forbidden = false): AppError {
@@ -31,6 +41,18 @@ export function requireCoach(): Identity {
   const identity = identityContext.getStore();
   if (!identity || identity.kind !== "coach") throw authError("A coach account is required.", true);
   return identity;
+}
+export function requireAdmin(): Identity {
+  const identity = identityContext.getStore();
+  if (!identity || !identity.isAdmin) throw authError("Administrator access required.", true);
+  return identity;
+}
+export function isBootstrapAdminEmail(email: string): boolean {
+  return (process.env.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(email.trim().toLowerCase());
 }
 export const tokenDigest = (token: string) => createHash("sha256").update(token).digest("hex");
 export async function hashPassword(password: string): Promise<string> {
@@ -61,8 +83,7 @@ export async function throttleAuth(req: NextRequest, account = ""): Promise<void
     if (row.attempts > limit) throw new AppError({ code: "RATE_LIMITED", message: "Too many sign-in attempts.", retryable: true, recovery: "Wait 15 minutes before trying again." });
   }
 }
-export async function resolveIdentity(req: NextRequest): Promise<Identity | null> {
-  const token = req.cookies.get(SESSION_COOKIE)?.value;
+export async function resolveSessionToken(token: string | undefined): Promise<Identity | null> {
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
   const session = await db.authSessionRecord.findUnique({ where: { tokenHash: tokenDigest(token) } });
   if (!session || session.expiresAt.getTime() <= Date.now()) return null;
@@ -74,7 +95,11 @@ export async function resolveIdentity(req: NextRequest): Promise<Identity | null
     kind: user ? "coach" : "judge", role: user ? "Private coach workspace" : "Isolated fixture sandbox",
     signedInAt: session.createdAt.toISOString(),
     emailVerified: user ? user.emailVerifiedAt !== null : undefined,
+    isAdmin: user?.systemRole === "admin",
   };
+}
+export async function resolveIdentity(req: NextRequest): Promise<Identity | null> {
+  return resolveSessionToken(req.cookies.get(SESSION_COOKIE)?.value);
 }
 export async function issueSession(req: NextRequest, response: NextResponse, user?: { id: string; workspaceId: string }): Promise<void> {
   const token = randomBytes(32).toString("hex");
@@ -85,10 +110,10 @@ export async function issueSession(req: NextRequest, response: NextResponse, use
     expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
   } });
   if (previous) await db.authSessionRecord.deleteMany({ where: { tokenHash: tokenDigest(previous) } });
-  response.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: SESSION_SECONDS });
+  response.cookies.set(SESSION_COOKIE, token, SESSION_COOKIE_OPTIONS);
 }
 export async function revokeSession(req: NextRequest, response: NextResponse): Promise<void> {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   if (token) await db.authSessionRecord.deleteMany({ where: { tokenHash: tokenDigest(token) } });
-  response.cookies.set(SESSION_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
+  response.cookies.set(SESSION_COOKIE, "", { ...SESSION_COOKIE_OPTIONS, maxAge: 0 });
 }

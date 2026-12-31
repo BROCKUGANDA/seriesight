@@ -1,5 +1,5 @@
 import { handler, ok, parseBody } from "@/lib/api/respond";
-import { authError, hashPassword, issueSession, resolveIdentity, revokeSession, throttleAuth, verifyPassword } from "@/lib/auth";
+import { authError, hashPassword, isBootstrapAdminEmail, issueSession, resolveIdentity, revokeSession, throttleAuth, verifyPassword } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { timingSafeEqual, createHash, randomUUID } from "node:crypto";
@@ -42,12 +42,22 @@ export const POST = handler(async (req) => {
     const passwordHash = await hashPassword(body.password);
     const user = await db.$transaction(async (tx) => {
       const created = await tx.authUserRecord.create({
-        data: { email, name: body.name, passwordHash, workspaceId: randomUUID() },
+        data: {
+          email,
+          name: body.name,
+          passwordHash,
+          workspaceId: randomUUID(),
+          systemRole: isBootstrapAdminEmail(email) ? "admin" : "user",
+        },
       });
       await createPersonalOrganization(created, tx);
       return created;
     });
-    await issueEmailVerification(user.id, user.email);
+    const emailConfigured = Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM_ADDRESS);
+    const mustDeliverEmail = process.env.REQUIRE_EMAIL_VERIFICATION === "true" || emailConfigured || process.env.NODE_ENV !== "production";
+    if (mustDeliverEmail) {
+      await issueEmailVerification(user.id, user.email);
+    }
     await issueSession(req, response, user);
     return response;
   }

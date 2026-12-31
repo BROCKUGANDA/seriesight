@@ -37,7 +37,7 @@ vi.mock("@/lib/db", () => ({ db: {
 
 const identity = (workspaceId: string, kind: Identity["kind"] = "coach"): Identity => ({
   workspaceId, kind, userId: kind === "coach" ? workspaceId : null,
-  name: "Test", email: "test@example.invalid", role: "test", signedInAt: "2026-01-01T00:00:00Z",
+  name: "Test", email: "test@example.invalid", role: "test", signedInAt: "2026-01-01T00:00:00Z", isAdmin: false,
 });
 
 // Synthetic test observations only; never claimed as credential-backed GRID results.

@@ -16,6 +16,7 @@ export interface SessionUser {
   role: string;
   kind: AccountKind;
   signedInAt: string;
+  isAdmin?: boolean;
 }
 
 type SessionStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
