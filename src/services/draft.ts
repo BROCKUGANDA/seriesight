@@ -478,6 +478,23 @@ export async function resetGame(sessionId: string, expectedStateVersion: number)
   return { session: saved, availability: availabilityForSession(saved), progress: draftProgress(fresh, ruleset) };
 }
 
+export async function updateGameNotes(
+  sessionId: string,
+  input: { gameNumber: number; notes: string; expectedStateVersion: number },
+): Promise<DraftSession> {
+  const { session } = await loadSession(sessionId);
+  guardVersion(session, input.expectedStateVersion);
+  const game = session.games.find((g) => g.gameNumber === input.gameNumber);
+  if (!game) throw ERRORS.notFound(`Game ${input.gameNumber} in session ${sessionId}`);
+  const games = session.games.map((g) =>
+    g.gameNumber === input.gameNumber ? { ...g, notes: input.notes } : g,
+  );
+  return persist(
+    { ...session, games, stateVersion: session.stateVersion + 1, updatedAt: new Date().toISOString() },
+    session.stateVersion,
+  );
+}
+
 export async function getSession(sessionId: string): Promise<DraftSession> {
   const { session } = await loadSession(sessionId);
   return session;
@@ -571,12 +588,40 @@ export function seriesRestrictions(session: DraftSession): {
  * Counterfactual: clone a completed game with one champion swapped, then compare
  * the resulting Fearless availability for the next game side by side.
  */
+export interface RolePoolSummary {
+  availableCount: number;
+  flexCount: number;
+  byRole: Record<Role, number>;
+}
+
+function rolePoolSummary(pool: string[], restricted: string[]): RolePoolSummary {
+  const blocked = new Set(restricted);
+  const available = pool.filter((id) => !blocked.has(id));
+  const byRole: Record<Role, number> = { TOP: 0, JUNGLE: 0, MID: 0, BOT: 0, SUPPORT: 0 };
+  let flexCount = 0;
+  for (const id of available) {
+    const champion = getChampion(id);
+    if (!champion) continue;
+    if (champion.flexRoles.length > 0) flexCount += 1;
+    for (const role of new Set<Role>([champion.primaryRole, ...champion.flexRoles])) {
+      byRole[role] += 1;
+    }
+  }
+  return { availableCount: available.length, flexCount, byRole };
+}
+
 export function counterfactual(
   session: DraftSession,
   input: { baseGameNumber: number; removeChampionId: string; addChampionId: string; role?: Role },
 ): {
-  base: { gameNumber: number; picks: string[]; restrictedForNext: string[]; restrictedByTeam: Record<string, string[]>; poolRemaining: number };
-  variant: { gameNumber: number; picks: string[]; restrictedForNext: string[]; restrictedByTeam: Record<string, string[]>; poolRemaining: number };
+  base: {
+    gameNumber: number; picks: string[]; restrictedForNext: string[]; restrictedByTeam: Record<string, string[]>;
+    poolRemaining: number; rolePools: { ours: RolePoolSummary; opponent: RolePoolSummary };
+  };
+  variant: {
+    gameNumber: number; picks: string[]; restrictedForNext: string[]; restrictedByTeam: Record<string, string[]>;
+    poolRemaining: number; rolePools: { ours: RolePoolSummary; opponent: RolePoolSummary };
+  };
   delta: { newlyAvailable: string[]; newlyRestricted: string[] };
 } {
   const ruleset = rulesetFor(session);
@@ -603,6 +648,8 @@ export function counterfactual(
   const ourSide: Side = baseGame.blueTeamId === session.ourTeamId ? "BLUE" : "RED";
   const baseRestricted = ourSide === "BLUE" ? baseNext.blue : baseNext.red;
   const variantRestricted = ourSide === "BLUE" ? variantNext.blue : variantNext.red;
+  const baseOpponentRestricted = ourSide === "BLUE" ? baseNext.red : baseNext.blue;
+  const variantOpponentRestricted = ourSide === "BLUE" ? variantNext.red : variantNext.blue;
   const poolSize = snapshot.pool.length;
   return {
     base: {
@@ -611,6 +658,10 @@ export function counterfactual(
       restrictedForNext: baseRestricted,
       restrictedByTeam: { [baseGame.blueTeamId]: baseNext.blue, [baseGame.redTeamId]: baseNext.red },
       poolRemaining: poolSize - baseRestricted.length,
+      rolePools: {
+        ours: rolePoolSummary(snapshot.pool, baseRestricted),
+        opponent: rolePoolSummary(snapshot.pool, baseOpponentRestricted),
+      },
     },
     variant: {
       gameNumber: baseGame.gameNumber,
@@ -618,6 +669,10 @@ export function counterfactual(
       restrictedForNext: variantRestricted,
       restrictedByTeam: { [baseGame.blueTeamId]: variantNext.blue, [baseGame.redTeamId]: variantNext.red },
       poolRemaining: poolSize - variantRestricted.length,
+      rolePools: {
+        ours: rolePoolSummary(snapshot.pool, variantRestricted),
+        opponent: rolePoolSummary(snapshot.pool, variantOpponentRestricted),
+      },
     },
     delta: {
       newlyAvailable: baseRestricted.filter((c) => !variantRestricted.includes(c)),

@@ -19,6 +19,7 @@ interface Overview {
   circuit: { state: string; failures: number; failureThreshold: number };
   staticData: { version: string; source: string; warnings: string[]; fetchedAt: string };
   jobs: IngestionJob[];
+  tournamentCoverage: { id: string; title: string; series: number }[];
 }
 
 const STATUS_TONE: Record<string, { label: string; cls: string }> = {
@@ -66,7 +67,11 @@ export function DataSources() {
         const r = await apiPost<{ status: string; detail: string }>("/api/data-sources", { action, provider: "grid" });
         pushToast(`GRID probe: ${r.status} — ${r.detail}`, r.status === "connected" ? "ok" : "warn");
       } else {
-        const job = await apiPost<IngestionJob>("/api/data-sources", { action, provider, ...(provider === "grid" ? { seriesId: seriesId.trim() } : {}) });
+        const result = await apiPost<{ job: IngestionJob; integration: { eventId: string; topic: string; status: string } | null }>("/api/ingestion/series", {
+          provider,
+          ...(provider === "grid" ? { seriesId: seriesId.trim() } : {}),
+        });
+        const job = result.job;
         pushToast(
           job.status === "succeeded"
             ? `Import succeeded: ${job.seriesCount} series, ${job.gameCount} games through all 6 stages.`
@@ -150,6 +155,7 @@ export function DataSources() {
                     <Row k="Rate-limit status" v={conn.rateLimitRemaining !== null ? `${conn.rateLimitRemaining} remaining` : "not observable"} />
                     <Row k="Parsed series" v={`${conn.parsedSeriesCount}`} />
                     <Row k="Failed imports" v={`${conn.failedImportCount}`} />
+                    <Row k="Tournament coverage" v={data.tournamentCoverage.length > 0 ? data.tournamentCoverage.map((t) => `${t.title} (${t.series})`).join(" · ") : "not recorded"} />
                     <Row k="Commercial restriction" v="Open Access is non-commercial only" />
                   </dl>
                   {conn.metadata.note ? (
@@ -183,6 +189,7 @@ export function DataSources() {
                   <Row k="Games" v={String(conn.metadata.games ?? "not recorded")} />
                   <Row k="Deterministic seed" v={String(conn.metadata.deterministicSeed ?? "not recorded")} />
                   <Row k="Last import" v={conn.lastImportAttemptAt ?? "not run"} />
+                  <Row k="Tournament coverage" v={data.tournamentCoverage.length > 0 ? data.tournamentCoverage.map((t) => `${t.title} (${t.series})`).join(" · ") : "not recorded"} />
                 </dl>
                 {conn.metadata.note ? (
                   <p className="mt-3 rounded-lg border border-[var(--accent-amber)]/30 bg-[var(--accent-amber)]/5 px-3 py-2 text-[11px] leading-relaxed text-[var(--accent-amber)]">

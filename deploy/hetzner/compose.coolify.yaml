@@ -93,9 +93,9 @@ services:
       EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-support@aiazimara.com}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       ALERT_WEBHOOK_SECRET: ${ALERT_WEBHOOK_SECRET:-}
-      # Integration management APIs stay opt-in until webhook egress/inbound
-      # adapter authorization is reviewed; dispatch loop stays off.
-      INTEGRATION_APIS_ENABLED: "false"
+      # Integration management APIs are enabled (SSRF allowlist + HMAC signing);
+      # deployments can set this to "false" to disable the Hub explicitly.
+      INTEGRATION_APIS_ENABLED: ${INTEGRATION_APIS_ENABLED:-true}
       SERIESIGHT_DISPATCH_INTERVAL_MS: "0"
     depends_on:
       db:

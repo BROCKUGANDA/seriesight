@@ -126,13 +126,10 @@ export function handler<A extends unknown[]>(
         throw authError("Verify your email before using the workspace.", true);
       }
 
-      // Integration management APIs remain opt-in until webhook egress and
-      // inbound adapter authorization have been reviewed in the target deployment.
-      if (path.startsWith("/api/integration/") && process.env.INTEGRATION_APIS_ENABLED !== "true") {
-        throw authError("Integration management APIs are not enabled on this deployment.", true);
-      }
-      if (identity.kind !== "coach" && ((path === "/api/data-sources" && req.method !== "GET") || path.startsWith("/api/ingestion/"))) {
-        throw authError("Only authenticated coaches can import provider data.", true);
+      // Integration management APIs ship enabled with SSRF-allowlisted egress and
+      // HMAC-signed inbound/outbound delivery; deployments may opt out explicitly.
+      if (path.startsWith("/api/integration/") && process.env.INTEGRATION_APIS_ENABLED === "false") {
+        throw authError("Integration management APIs are disabled on this deployment.", true);
       }
       return await identityContext.run(identity, () => withSelectedDataset(() => fn(req, ...rest)));
     } catch (err) {

@@ -20,6 +20,7 @@ interface MacroModule {
   stat: { definition: string; numerator: number; denominator: number; value: number | null; confidence: { lower: number; upper: number } | null; strength: "low" | "moderate" | "high" } | null;
   supportingStat?: { numerator: number; denominator: number; value: number | null; definition: string } | null;
   gameIds: string[];
+  patchDistribution: Record<string, number>;
 }
 interface MacroAnalysis {
   teamId: string;
@@ -39,11 +40,26 @@ const EVENT_META: Record<string, { label: string; color: string; Glyph: (p: { si
   baron: { label: "Baron", color: "var(--accent-amber)", Glyph: BaronGlyph },
   turret: { label: "Turret", color: "var(--accent-cyan)", Glyph: ObjectiveGlyph },
   kill: { label: "Kill", color: "var(--accent-coral)", Glyph: PickGlyph },
+  game_start: { label: "Game start", color: "var(--accent-cyan)", Glyph: TimelineGlyph },
+  game_end: { label: "Game end", color: "var(--text-muted)", Glyph: TimelineGlyph },
 };
+
+interface TournamentRow { id: string; title: string }
+interface MacroFilters {
+  tournamentId?: string;
+  patch?: string;
+  side?: "BLUE" | "RED" | "both";
+  fromDate?: string;
+  toDate?: string;
+  gameNumber?: number;
+}
 
 export function MacroAtlas() {
   const [teams, setTeams] = useState<TeamRow[]>([]);
+  const [tournaments, setTournaments] = useState<TournamentRow[]>([]);
+  const [patches, setPatches] = useState<string[]>([]);
   const [teamId, setTeamId] = useState("NVX");
+  const [filters, setFilters] = useState<MacroFilters>({ side: "both" });
   const [intervalMin, setIntervalMin] = useState(10);
   const [analysis, setAnalysis] = useState<MacroAnalysis | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,16 +71,27 @@ export function MacroAtlas() {
     apiFetch<TeamRow[]>("/api/teams").then((ts) => {
       setTeams(ts.filter((t) => t.id !== "SGT"));
     }).catch(() => setTeams([]));
+    apiFetch<TournamentRow[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
+    apiFetch<{ patch: string }[]>("/api/series").then((rows) => {
+      setPatches([...new Set(rows.map((s) => s.patch))].sort());
+    }).catch(() => setPatches([]));
   }, []);
 
   const load = useCallback(() => {
+    const params = new URLSearchParams();
+    if (filters.tournamentId) params.set("tournamentId", filters.tournamentId);
+    if (filters.patch) params.set("patch", filters.patch);
+    if (filters.side && filters.side !== "both") params.set("side", filters.side);
+    if (filters.fromDate) params.set("fromDate", filters.fromDate);
+    if (filters.toDate) params.set("toDate", filters.toDate);
+    if (filters.gameNumber) params.set("gameNumber", String(filters.gameNumber));
     setLoading(true);
     setError(null);
-    apiFetch<MacroAnalysis>(`/api/macro/teams/${teamId}`)
+    apiFetch<MacroAnalysis>(`/api/macro/teams/${teamId}?${params.toString()}`)
       .then(setAnalysis)
       .catch((e: ApiClientError) => setError(e))
       .finally(() => setLoading(false));
-  }, [teamId]);
+  }, [teamId, filters]);
   useEffect(() => {
     const t = setTimeout(load, 0);
     return () => clearTimeout(t);
@@ -126,6 +153,53 @@ export function MacroAtlas() {
         </div>
       </header>
 
+      <Panel title="Filters" subtitle="Denominators and timeline adapt to the filtered tournament, patch, side, date range and game number">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            Tournament
+            <select value={filters.tournamentId ?? ""} onChange={(e) => setFilters((f) => ({ ...f, tournamentId: e.target.value || undefined }))} className="cfg-select" aria-label="Tournament filter">
+              <option value="">All tournaments</option>
+              {tournaments.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            Patch
+            <select value={filters.patch ?? ""} onChange={(e) => setFilters((f) => ({ ...f, patch: e.target.value || undefined }))} className="cfg-select" aria-label="Patch filter">
+              <option value="">All patches</option>
+              {patches.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            Side
+            <select value={filters.side ?? "both"} onChange={(e) => setFilters((f) => ({ ...f, side: e.target.value as MacroFilters["side"] }))} className="cfg-select" aria-label="Side filter">
+              <option value="both">Both sides</option>
+              <option value="BLUE">Blue side</option>
+              <option value="RED">Red side</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            Game #
+            <select value={filters.gameNumber ? String(filters.gameNumber) : ""} onChange={(e) => setFilters((f) => ({ ...f, gameNumber: e.target.value ? Number(e.target.value) : undefined }))} className="cfg-select" aria-label="Game number filter">
+              <option value="">Any</option>
+              {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>Game {n}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            From
+            <input type="date" value={filters.fromDate ?? ""} onChange={(e) => setFilters((f) => ({ ...f, fromDate: e.target.value || undefined }))} className="cfg-select" aria-label="From date" />
+          </label>
+          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            To
+            <input type="date" value={filters.toDate ?? ""} onChange={(e) => setFilters((f) => ({ ...f, toDate: e.target.value || undefined }))} className="cfg-select" aria-label="To date" />
+          </label>
+          {(filters.tournamentId || filters.patch || (filters.side && filters.side !== "both") || filters.fromDate || filters.toDate || filters.gameNumber) && (
+            <button type="button" onClick={() => setFilters({ side: "both" })} className="min-h-[40px] px-2 text-xs font-medium text-[var(--accent-cyan)] hover:underline">
+              Clear filters
+            </button>
+          )}
+        </div>
+      </Panel>
+
       {error ? (
         <ErrorState code={error.code} message={error.message} recovery={error.recovery} retryable={error.retryable} onRetry={load} />
       ) : loading || !analysis ? (
@@ -174,6 +248,11 @@ export function MacroAtlas() {
                     {m.supportingStat && (
                       <p className="tnum mt-2 text-[11px] text-[var(--text-secondary)]">
                         Opponent side: {m.supportingStat.numerator} kills in {m.supportingStat.denominator} games
+                      </p>
+                    )}
+                    {Object.keys(m.patchDistribution).length > 0 && (
+                      <p className="mt-1.5 font-mono text-[10px] text-[var(--text-muted)]">
+                        Patch split: {Object.entries(m.patchDistribution).sort(([a], [b]) => a.localeCompare(b)).map(([patch, count]) => `${patch} ×${count}`).join(" · ")}
                       </p>
                     )}
                   </div>
@@ -280,7 +359,7 @@ export function MacroAtlas() {
             ) : (
               <div className="flex flex-col gap-5">
                 {analysis.timeline.map((g) => {
-                  const events = g.events.filter((e) => e.type !== "game_start" && e.type !== "game_end");
+                  const events = g.events;
                   return (
                     <div key={g.gameId}>
                       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">

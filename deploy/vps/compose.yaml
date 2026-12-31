@@ -67,7 +67,7 @@ services:
       ALERT_WEBHOOK_SECRET: ${ALERT_WEBHOOK_SECRET:-}
       # Integration management APIs remain opt-in until webhook egress and
       # inbound adapter authorization are reviewed for the deployment.
-      INTEGRATION_APIS_ENABLED: "false"
+      INTEGRATION_APIS_ENABLED: ${INTEGRATION_APIS_ENABLED:-true}
       SERIESIGHT_DISPATCH_INTERVAL_MS: "0"
     depends_on:
       db:

@@ -13,6 +13,7 @@ const filtersSchema = z.object({
   toDate: z.string().optional(),
   gameNumber: z.coerce.number().int().min(1).max(5).optional(),
   role: z.enum(["TOP", "JUNGLE", "MID", "BOT", "SUPPORT", "all"]).optional(),
+  championId: z.string().min(2).max(40).optional(),
 });
 
 export const GET = handler(async (req: NextRequest, { params }: { params: Promise<{ teamId: string }> }) => {

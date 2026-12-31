@@ -162,6 +162,9 @@ export function IntegrationHub() {
   const [busy, setBusy] = useState<string | null>(null);
   const [showAddEndpoint, setShowAddEndpoint] = useState(false);
   const [newEndpoint, setNewEndpoint] = useState({ label: "", url: "", topics: ["*"] as string[] });
+  const [manualTopic, setManualTopic] = useState("integration.ping");
+  const [manualPayload, setManualPayload] = useState('{\n  "message": "Pipeline verification ping"\n}');
+  const [manualError, setManualError] = useState<string | null>(null);
   const pushToast = useWorkspaceStore((s) => s.pushToast);
 
   const load = useCallback(async () => {
@@ -194,6 +197,23 @@ export function IntegrationHub() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const publishManual = () => {
+    let payload: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(manualPayload || "{}");
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Payload must be a JSON object.");
+      payload = parsed as Record<string, unknown>;
+    } catch (e) {
+      setManualError(e instanceof Error ? e.message : "Payload must be valid JSON.");
+      return;
+    }
+    setManualError(null);
+    void runAction("manual-publish", async () => {
+      const r = await apiPost<{ eventId: string; topic: string; status: string }>("/api/integration/events", { topic: manualTopic, payload });
+      return `Manual event queued — ${r.topic} (${r.eventId.slice(0, 8)}…) is ${r.status}. Run the dispatch cycle to process it.`;
+    });
   };
 
   const dispatchCycle = () => runAction("dispatch", async () => {
@@ -422,6 +442,38 @@ export function IntegrationHub() {
                 </tbody>
               </table>
             </div>
+          </Panel>
+
+          {/* Manual publish console */}
+          <Panel
+            title="Manual publish console"
+            subtitle="Publish a catalogue topic into the durable outbox for testing consumers and subscribers"
+          >
+            <div className="grid gap-3 lg:grid-cols-[220px_1fr_auto]">
+              <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Topic
+                <select value={manualTopic} onChange={(e) => setManualTopic(e.target.value)} aria-label="Manual event topic" className="cfg-select">
+                  {data.topics.map((t) => (
+                    <option key={t.topic} value={t.topic}>{t.topic} — {t.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Payload (JSON object)
+                <textarea
+                  value={manualPayload}
+                  onChange={(e) => setManualPayload(e.target.value)}
+                  rows={3}
+                  aria-label="Manual event payload"
+                  spellCheck={false}
+                  className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-2)] px-3 py-2 font-mono text-[11px] text-[var(--text-primary)]"
+                />
+              </label>
+              <button type="button" onClick={publishManual} disabled={busy !== null} className="ctrl-btn self-end">
+                {busy === "manual-publish" ? "Publishing…" : "Publish event"}
+              </button>
+            </div>
+            {manualError && <p role="alert" className="mt-2 text-xs text-[var(--accent-coral)]">{manualError}</p>}
           </Panel>
 
           {/* Outbound endpoints */}

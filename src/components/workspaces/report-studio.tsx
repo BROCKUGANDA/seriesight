@@ -76,6 +76,23 @@ interface SubjectOption {
   label: string;
 }
 
+interface BacktestSlice {
+  evaluated: number;
+  hits: number;
+  hitRate: number | null;
+  confidence: { lower: number; upper: number } | null;
+}
+interface BacktestResult {
+  datasetLabel: string;
+  topK: number;
+  minPriorDraftGames: number;
+  samples: { teamGames: number; skippedInsufficientHistory: number };
+  pickRecommendation: BacktestSlice;
+  banRecommendation: BacktestSlice;
+  method: string;
+  limitations: string[];
+}
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof ApiClientError ? error.message : fallback;
 }
@@ -89,6 +106,8 @@ export function ReportStudio() {
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
+  const [backtest, setBacktest] = useState<BacktestResult | null>(null);
+  const [backtestLoading, setBacktestLoading] = useState(false);
   const [teams, setTeams] = useState<SubjectOption[]>([]);
   const [sessions, setSessions] = useState<SubjectOption[]>([]);
   const [players, setPlayers] = useState<SubjectOption[]>([]);
@@ -99,6 +118,18 @@ export function ReportStudio() {
     title: "",
     subjectId: "",
   });
+
+  const runBacktest = async () => {
+    setBacktestLoading(true);
+    try {
+      const result = await apiFetch<BacktestResult>("/api/draft/backtest?topK=3&minPriorDraftGames=4");
+      setBacktest(result);
+    } catch (e) {
+      pushToast(errorMessage(e, "Could not run the recommendation backtest."), "error");
+    } finally {
+      setBacktestLoading(false);
+    }
+  };
 
   const load = useCallback(() => {
     setError(null);
@@ -307,6 +338,54 @@ export function ReportStudio() {
         <button type="button" onClick={() => void createReport()} disabled={busy} className="signal-gradient mt-4 min-h-[44px] rounded-lg px-5 text-[13px] font-bold text-[var(--bg-void)] disabled:opacity-50">
           {busy ? "Generating…" : "Generate report"}
         </button>
+      </Panel>
+
+      <Panel title="Historical recommendation backtest" subtitle="Chronological hold-out of the pick/ban priority heuristic — no future-game leakage">
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => void runBacktest()} disabled={backtestLoading} className="ctrl-btn">
+            {backtestLoading ? "Running backtest…" : "Run recommendation backtest"}
+          </button>
+          <span className="text-[11px] text-[var(--text-muted)]">
+            Top-3 pick/ban priority evaluated against actual games using only strictly earlier games (minimum 4 prior draft-covered games).
+          </span>
+        </div>
+        {backtest && (
+          <div className="mt-4 flex flex-col gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
+                <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Pick heuristic hit rate</p>
+                <p className="tnum mt-1 text-2xl font-semibold text-[var(--accent-cyan)]">
+                  {backtest.pickRecommendation.hitRate === null ? "—" : `${(backtest.pickRecommendation.hitRate * 100).toFixed(1)}%`}
+                </p>
+                <p className="tnum mt-1 text-[11px] text-[var(--text-muted)]">
+                  {backtest.pickRecommendation.hits}/{backtest.pickRecommendation.evaluated} team-games
+                  {backtest.pickRecommendation.confidence ? ` · Wilson 95% ${(backtest.pickRecommendation.confidence.lower * 100).toFixed(0)}–${(backtest.pickRecommendation.confidence.upper * 100).toFixed(0)}%` : ""}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
+                <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Ban heuristic hit rate</p>
+                <p className="tnum mt-1 text-2xl font-semibold text-[var(--accent-coral)]">
+                  {backtest.banRecommendation.hitRate === null ? "—" : `${(backtest.banRecommendation.hitRate * 100).toFixed(1)}%`}
+                </p>
+                <p className="tnum mt-1 text-[11px] text-[var(--text-muted)]">
+                  {backtest.banRecommendation.hits}/{backtest.banRecommendation.evaluated} team-games
+                  {backtest.banRecommendation.confidence ? ` · Wilson 95% ${(backtest.banRecommendation.confidence.lower * 100).toFixed(0)}–${(backtest.banRecommendation.confidence.upper * 100).toFixed(0)}%` : ""}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
+                <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Sample coverage</p>
+                <p className="tnum mt-1 text-2xl font-semibold text-[var(--text-primary)]">{backtest.samples.teamGames}</p>
+                <p className="tnum mt-1 text-[11px] text-[var(--text-muted)]">
+                  team-games · {backtest.samples.skippedInsufficientHistory} skipped for insufficient prior history
+                </p>
+              </div>
+            </div>
+            <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">{backtest.method}</p>
+            <ul className="list-disc space-y-0.5 pl-4 text-[10px] text-[var(--text-muted)]">
+              {backtest.limitations.map((l) => <li key={l}>{l}</li>)}
+            </ul>
+          </div>
+        )}
       </Panel>
 
       {reports === null ? (

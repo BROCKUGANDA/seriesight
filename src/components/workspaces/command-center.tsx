@@ -7,7 +7,7 @@ import { ApiClientError, apiFetch, apiPost } from "@/lib/api-client";
 import { useAppRoute } from "@/hooks/use-app-route";
 import { Panel, StatTile, ConfidenceBadge, EvidenceChip, FixtureBadge, EmptyState, SkeletonBlock, ErrorState } from "@/components/common/primitives";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
-import type { DraftSession, Insight } from "@/domain/types";
+import type { DraftSession, IngestionJob, Insight } from "@/domain/types";
 import { RadarGlyph, PickGlyph, SeriesGlyph, ImportGlyph, RiskGlyph } from "@/components/icons/seriesight-icons";
 
 interface DashboardData {
@@ -20,12 +20,14 @@ interface DashboardData {
     championCoverage: number;
     freshness: string;
     datasetId: string;
+    patch: string | null;
     evidenceIds: { seriesCount: string; gameCount: string; opponents: string; championCoverage: string; freshness: string };
   };
   opponentTeams: { id: string; name: string; shortName: string }[];
   upcoming: { id: string; opponent: string; tournament: string; date: string; format: string; fearless: string }[];
   priorityInsights: (Insight & { opponentName: string })[];
   recentSessions: DraftSession[];
+  recentImports: IngestionJob[];
 }
 
 export function CommandCenter() {
@@ -37,8 +39,11 @@ export function CommandCenter() {
   const pushToast = useWorkspaceStore((s) => s.pushToast);
   const hapticsEnabled = useWorkspaceStore((s) => s.hapticsEnabled);
   const [preparing, setPreparing] = useState(false);
-  const primaryOpponent = data?.opponentTeams.find((team) => team.id === data.priorityInsights[0]?.opponentTeamId) ?? data?.opponentTeams[0];
-  const secondaryOpponent = data?.opponentTeams.find((team) => team.id !== primaryOpponent?.id) ?? primaryOpponent;
+  const [prepOpponent, setPrepOpponent] = useState("");
+  const [prepFormat, setPrepFormat] = useState<"BO1" | "BO3" | "BO5">("BO3");
+  const [prepMode, setPrepMode] = useState<"none" | "hard" | "soft">("none");
+  const [prepSide, setPrepSide] = useState<"BLUE" | "RED">("BLUE");
+  const activeSession = data?.recentSessions.find((s) => s.status === "active") ?? null;
 
   const load = useCallback(() => {
     setError(null);
@@ -46,6 +51,7 @@ export function CommandCenter() {
     apiFetch<DashboardData>("/api/dashboard")
       .then((d) => {
         setData(d);
+        setPrepOpponent((current) => current || d.priorityInsights[0]?.opponentTeamId || d.opponentTeams[0]?.id || "");
         if (d.priorityInsights[0]) setSelectedOpponent(d.priorityInsights[0].opponentTeamId);
       })
       .catch((e: ApiClientError) => setError(e));
@@ -55,7 +61,11 @@ export function CommandCenter() {
     return () => clearTimeout(t);
   }, [load]);
 
-  const prepare = async (opponent: string, format: "BO3" | "BO5", rulesetId: string, mode: "none" | "hard" | "soft") => {
+  const prepare = async (opponent: string, format: "BO1" | "BO3" | "BO5", rulesetId: string, mode: "none" | "hard" | "soft", side: "BLUE" | "RED") => {
+    if (!opponent) {
+      pushToast("Choose an opponent for the series.", "warn");
+      return;
+    }
     if (data?.dataset.provider === "grid") {
       navigate("draft");
       pushToast("Choose our team and opponent from the imported GRID teams.");
@@ -69,6 +79,7 @@ export function CommandCenter() {
         format,
         rulesetId,
         modeOverride: mode,
+        ourSide: side,
       });
       setActiveSession(session);
       haptic("complete", hapticsEnabled);
@@ -118,6 +129,7 @@ export function CommandCenter() {
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
               <span className="rounded-full border border-[var(--border-active)] bg-[var(--surface-2)] px-2.5 py-1 font-mono text-[var(--text-secondary)]">dataset {data?.dataset.datasetId ?? "…"}</span>
               <span className="rounded-full border border-[var(--accent-green)]/40 bg-[var(--accent-green)]/10 px-2.5 py-1 text-[var(--accent-green)]">{data?.dataset.label ?? "Loading data source…"}</span>
+              <span className="rounded-full border border-[var(--accent-cyan)]/40 bg-[var(--accent-cyan)]/10 px-2.5 py-1 font-mono text-[var(--accent-cyan)]">current patch {data?.dataset.patch ?? "unavailable"}</span>
             </div>
           </div>
           <div className="max-w-60 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-2)] p-4">
@@ -184,7 +196,7 @@ export function CommandCenter() {
         </Panel>
 
         {/* D. Series preparation */}
-        <Panel title="Series preparation" subtitle="Start a draft workspace against any opponent">
+        <Panel title="Series preparation" subtitle="Configure opponent, format, Fearless ruleset and side, then open a draft">
           {data ? (
             <div className="flex flex-col gap-3">
               {data.upcoming.length > 0 ? (
@@ -197,31 +209,59 @@ export function CommandCenter() {
                   ))}
                 </div>
               ) : null}
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Opponent
+                  <select value={prepOpponent} onChange={(e) => setPrepOpponent(e.target.value)} aria-label="Preparation opponent" className="cfg-select">
+                    {data.opponentTeams.map((team) => (
+                      <option key={team.id} value={team.id}>{team.shortName} — {team.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Format
+                  <select value={prepFormat} onChange={(e) => setPrepFormat(e.target.value as "BO1" | "BO3" | "BO5")} aria-label="Preparation format" className="cfg-select">
+                    <option value="BO1">BO1</option>
+                    <option value="BO3">BO3</option>
+                    <option value="BO5">BO5</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Fearless
+                  <select value={prepMode} onChange={(e) => setPrepMode(e.target.value as "none" | "hard" | "soft")} aria-label="Preparation fearless mode" className="cfg-select">
+                    <option value="none">Standard draft</option>
+                    <option value="hard">Hard Fearless</option>
+                    <option value="soft">Soft Fearless</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Our side
+                  <select value={prepSide} onChange={(e) => setPrepSide(e.target.value as "BLUE" | "RED")} aria-label="Preparation side" className="cfg-select">
+                    <option value="BLUE">Blue side</option>
+                    <option value="RED">Red side</option>
+                  </select>
+                </label>
+              </div>
+              <div className="flex items-center gap-2 text-[10px] text-[var(--text-muted)]" role="status">
+                <span className={`rounded-full px-2 py-0.5 ${data ? "bg-[var(--accent-green)]/10 text-[var(--accent-green)]" : "bg-[var(--surface-2)]"}`}>1 · Dataset ready</span>
+                <span className={`rounded-full px-2 py-0.5 ${prepOpponent ? "bg-[var(--accent-green)]/10 text-[var(--accent-green)]" : "bg-[var(--surface-2)]"}`}>2 · Opponent selected</span>
+                <span className={`rounded-full px-2 py-0.5 ${activeSession ? "bg-[var(--accent-green)]/10 text-[var(--accent-green)]" : "bg-[var(--surface-2)]"}`}>3 · Draft {activeSession ? "active" : "pending"}</span>
+              </div>
+              <button
+                type="button"
+                disabled={preparing || !prepOpponent}
+                onClick={() => prepare(prepOpponent, prepFormat, prepMode === "none" ? `std-${prepFormat.toLowerCase()}` : `ff-${prepMode}-${prepFormat.toLowerCase()}`, prepMode, prepSide)}
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--accent-cyan)]/50 bg-[var(--accent-cyan)]/10 px-3 py-2.5 text-xs font-medium text-[var(--accent-cyan)] transition-colors hover:bg-[var(--accent-cyan)]/20 disabled:opacity-50"
+              >
+                <PickGlyph size={14} /> {preparing ? "Preparing draft…" : `Start ${prepFormat} ${prepMode === "none" ? "Standard" : `${prepMode} Fearless`} vs ${prepOpponent || "opponent"}`}
+              </button>
+              {activeSession && (
+                <div className="rounded-lg border border-[var(--accent-cyan)]/40 bg-[var(--accent-cyan)]/5 px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+                  Active session: <span className="font-medium text-[var(--text-primary)]">{activeSession.format} vs {activeSession.opponentTeamId}</span> · game {activeSession.currentGame} · {activeSession.games.filter((g) => g.status === "finalized").length}/{activeSession.games.length || 1} finalized
+                  <button type="button" onClick={() => navigate("draft")} className="ml-2 text-[var(--accent-cyan)] hover:underline">Continue in Draft Room →</button>
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  disabled={preparing || !primaryOpponent}
-                  onClick={() => primaryOpponent && prepare(primaryOpponent.id, "BO5", "ff-hard-bo5", "hard")}
-                  className="flex items-center justify-center gap-2 rounded-lg border border-[var(--accent-cyan)]/50 bg-[var(--accent-cyan)]/10 px-3 py-2.5 text-xs font-medium text-[var(--accent-cyan)] transition-colors hover:bg-[var(--accent-cyan)]/20 disabled:opacity-50"
-                >
-                  <PickGlyph size={14} /> BO5 Hard Fearless vs {primaryOpponent?.shortName ?? "opponent unavailable"}
-                </button>
-                <button
-                  type="button"
-                  disabled={preparing || !primaryOpponent}
-                  onClick={() => primaryOpponent && prepare(primaryOpponent.id, "BO3", "std-bo3", "none")}
-                  className="flex items-center justify-center gap-2 rounded-lg border border-[var(--border-active)] bg-[var(--surface-2)] px-3 py-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-cyan)] disabled:opacity-50"
-                >
-                  <PickGlyph size={14} /> BO3 Standard vs {primaryOpponent?.shortName ?? "opponent unavailable"}
-                </button>
-                <button
-                  type="button"
-                  disabled={preparing || !secondaryOpponent}
-                  onClick={() => secondaryOpponent && prepare(secondaryOpponent.id, "BO5", "ff-soft-bo5", "soft")}
-                  className="flex items-center justify-center gap-2 rounded-lg border border-[var(--border-active)] bg-[var(--surface-2)] px-3 py-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-violet)] disabled:opacity-50"
-                >
-                  <SeriesGlyph size={14} /> BO5 Soft Fearless vs {secondaryOpponent?.shortName ?? "opponent unavailable"}
-                </button>
                 <button
                   type="button"
                   onClick={() => navigate("series-lab")}
@@ -229,14 +269,14 @@ export function CommandCenter() {
                 >
                   <RadarGlyph size={14} /> Open Fearless Lab
                 </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("data-sources")}
+                  className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-cyan)]"
+                >
+                  <ImportGlyph size={14} /> Inspect the data source
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate("data-sources")}
-                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-cyan)]"
-              >
-                <ImportGlyph size={14} /> Inspect the data source
-              </button>
             </div>
           ) : (
             <SkeletonBlock className="h-52" />
@@ -247,33 +287,50 @@ export function CommandCenter() {
       {/* E. Signal activity */}
       <Panel title="Signal activity" subtitle="Most recent completed imports, analyses and draft sessions">
         {data ? (
-          data.recentSessions.length > 0 ? (
+          data.recentSessions.length > 0 || data.recentImports.length > 0 ? (
             <ul className="divide-y divide-[var(--border-subtle)]">
-              {data.recentSessions.slice(0, 5).map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
-                  <div className="flex items-center gap-3">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${s.status === "completed" ? "bg-[var(--accent-green)]/10 text-[var(--accent-green)]" : s.status === "active" ? "bg-[var(--accent-cyan)]/10 text-[var(--accent-cyan)]" : "bg-[var(--surface-2)] text-[var(--text-muted)]"}`}>
-                      {s.status}
-                    </span>
-                    <span className="text-sm text-[var(--text-primary)]">
-                      {s.format} draft vs {s.opponentTeamId} · {s.mode === "none" ? "standard" : `${s.mode} fearless`}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--text-muted)]">
-                    <span>game {s.currentGame}</span>
-                    <span>v{s.stateVersion}</span>
-                    <span>{new Date(s.updatedAt).toLocaleTimeString()}</span>
-                  </div>
-                </li>
-              ))}
+              {[
+                ...data.recentSessions.map((s) => ({
+                  key: `session-${s.id}`,
+                  time: s.updatedAt,
+                  badge: s.status,
+                  tone: s.status === "completed" ? "done" : s.status === "active" ? "live" : "idle",
+                  label: `${s.format} draft vs ${s.opponentTeamId} · ${s.mode === "none" ? "standard" : `${s.mode} fearless`}`,
+                  meta: `game ${s.currentGame} · v${s.stateVersion}`,
+                })),
+                ...data.recentImports.map((j) => ({
+                  key: `import-${j.id}`,
+                  time: j.completedAt ?? j.createdAt,
+                  badge: j.status,
+                  tone: j.status === "succeeded" ? "done" : j.status === "running" ? "live" : "idle",
+                  label: `${j.provider} series import · ${j.seriesCount} series / ${j.gameCount} games`,
+                  meta: `${j.stage}${j.lastError ? ` · ${j.lastError.slice(0, 64)}` : ""}`,
+                })),
+              ]
+                .sort((a, b) => b.time.localeCompare(a.time))
+                .slice(0, 8)
+                .map((row) => (
+                  <li key={row.key} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                    <div className="flex items-center gap-3">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${row.tone === "done" ? "bg-[var(--accent-green)]/10 text-[var(--accent-green)]" : row.tone === "live" ? "bg-[var(--accent-cyan)]/10 text-[var(--accent-cyan)]" : "bg-[var(--surface-2)] text-[var(--text-muted)]"}`}>
+                        {row.badge}
+                      </span>
+                      <span className="text-sm text-[var(--text-primary)]">{row.label}</span>
+                    </div>
+                    <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--text-muted)]">
+                      <span>{row.meta}</span>
+                      <span>{new Date(row.time).toLocaleTimeString()}</span>
+                    </div>
+                  </li>
+                ))}
             </ul>
           ) : (
             <EmptyState
               title="No draft sessions yet"
               message="Create your first draft session from Series preparation, or start one directly in the Draft Room."
               action={
-                <button type="button" onClick={() => prepare("NVX", "BO3", "std-bo3", "none")} className="rounded-md border border-[var(--accent-cyan)]/50 px-3 py-1.5 text-xs text-[var(--accent-cyan)]">
-                  Create a BO3 vs NVX
+                <button type="button" onClick={() => prepare(prepOpponent || "NVX", "BO3", "std-bo3", "none", "BLUE")} className="rounded-md border border-[var(--accent-cyan)]/50 px-3 py-1.5 text-xs text-[var(--accent-cyan)]">
+                  Create a BO3 vs {prepOpponent || "NVX"}
                 </button>
               }
             />

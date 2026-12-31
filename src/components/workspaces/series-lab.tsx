@@ -9,12 +9,14 @@ import { SeriesCoreStage } from "@/components/fx/series-core-stage";
  */
 import { useCallback, useEffect, useState } from "react";
 import { ApiClientError, apiFetch, apiPost } from "@/lib/api-client";
+import { useAppRoute } from "@/hooks/use-app-route";
 import { Panel, EmptyState, SkeletonBlock, StatTile, ConfidenceBadge } from "@/components/common/primitives";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SeriesGlyph, HardFearlessGlyph, SoftFearlessGlyph, CounterfactualGlyph, RiskGlyph, PickGlyph, BanGlyph } from "@/components/icons/seriesight-icons";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
 import type { DraftSession, FearlessMode, SeriesFormat } from "@/domain/types";
 import { getChampion } from "@/fixtures/champions";
+import { compositionProfile, compositionScore } from "@/domain/analytics/composition";
 import { SeriesDecisionTree } from "@/components/workspaces/series-decision-tree";
 
 interface RestrictionsPayload {
@@ -23,9 +25,14 @@ interface RestrictionsPayload {
   scope: string;
   restrictions: { gameNumber: number; introducedByTeam: Record<string, string[]>; poolRemaining: number; restrictedNext: string[] }[];
 }
+interface RolePoolSummary {
+  availableCount: number;
+  flexCount: number;
+  byRole: Record<string, number>;
+}
 interface CounterfactualPayload {
-  base: { gameNumber: number; picks: string[]; restrictedForNext: string[]; poolRemaining: number };
-  variant: { gameNumber: number; picks: string[]; restrictedForNext: string[]; poolRemaining: number };
+  base: { gameNumber: number; picks: string[]; restrictedForNext: string[]; poolRemaining: number; rolePools: { ours: RolePoolSummary; opponent: RolePoolSummary } };
+  variant: { gameNumber: number; picks: string[]; restrictedForNext: string[]; poolRemaining: number; rolePools: { ours: RolePoolSummary; opponent: RolePoolSummary } };
   delta: { newlyAvailable: string[]; newlyRestricted: string[] };
 }
 interface TeamRow { id: string; shortName: string; name?: string; isOurTeam: boolean }
@@ -35,6 +42,7 @@ export function SeriesLab() {
   const setActiveSession = useWorkspaceStore((s) => s.setActiveSession);
   const pushToast = useWorkspaceStore((s) => s.pushToast);
   const hapticsEnabled = useWorkspaceStore((s) => s.hapticsEnabled);
+  const [, navigate] = useAppRoute();
 
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [cfgOpponent, setCfgOpponent] = useState("NVX");
@@ -46,7 +54,8 @@ export function SeriesLab() {
   const [cfAdd, setCfAdd] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiClientError | null>(null);
-  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [noteDrafts, setNoteDrafts] = useState<Record<number, string>>({});
+  const [savingNote, setSavingNote] = useState<number | null>(null);
   const [progressHelpOpen, setProgressHelpOpen] = useState(false);
   const [viewTab, setViewTab] = useState<"board" | "tree">("board");
 
@@ -67,6 +76,42 @@ export function SeriesLab() {
     const sessionId = activeSession?.id;
     if (sessionId) queueMicrotask(() => void loadRestrictions(sessionId));
   }, [activeSession, loadRestrictions]);
+
+  useEffect(() => {
+    queueMicrotask(() => setNoteDrafts({}));
+  }, [activeSession?.id]);
+
+  const saveGameNote = async (gameNumber: number) => {
+    if (!activeSession) return;
+    const draft = noteDrafts[gameNumber];
+    if (draft === undefined) return;
+    setSavingNote(gameNumber);
+    try {
+      const result = await apiFetch<{ session: DraftSession }>(
+        `/api/draft/sessions/${encodeURIComponent(activeSession.id)}/games/${gameNumber}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ notes: draft, expectedStateVersion: activeSession.stateVersion }),
+        },
+      );
+      setActiveSession(result.session);
+      setNoteDrafts((prev) => {
+        const next = { ...prev };
+        delete next[gameNumber];
+        return next;
+      });
+      pushToast(`Game ${gameNumber} strategy notes saved.`, "ok");
+    } catch (e) {
+      pushToast(
+        e instanceof ApiClientError
+          ? `Notes could not be saved — ${e.message} (${e.code}).`
+          : "Notes could not be saved. Check your connection and try again.",
+        "error",
+      );
+    } finally {
+      setSavingNote(null);
+    }
+  };
 
   const createSeries = async () => {
     setBusy(true);
@@ -276,16 +321,28 @@ export function SeriesLab() {
                     </div>
                     {g ? (
                       <>
-                        <div className="grid grid-cols-5 gap-1">
-                          {(g.blueTeamId === session.ourTeamId ? g.blue.picks : g.red.picks).map((p, idx) => (
-                            <div key={idx} className="flex h-8 items-center justify-center rounded border border-[var(--accent-cyan)]/40 bg-[var(--accent-cyan)]/10" title={getChampion(p.championId)?.displayName}>
-                              <span className="truncate px-1 text-[9px] text-[var(--text-primary)]">{getChampion(p.championId)?.displayName.slice(0, 6)}</span>
+                        {([["BLUE", g.blue], ["RED", g.red]] as const).map(([side, bucket]) => {
+                          const isOurBucket = bucket.teamId === session.ourTeamId;
+                          const compScore = bucket.picks.length > 0 ? compositionScore(compositionProfile(bucket.picks.map((p) => p.championId))) : null;
+                          return (
+                            <div key={side}>
+                              <p className="mb-1 flex items-center justify-between text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                                <span>{isOurBucket ? "Our picks" : "Opponent picks"} · {teams.find((t) => t.id === bucket.teamId)?.shortName ?? bucket.teamId}</span>
+                                <span className="tnum normal-case">{compScore !== null ? `comp ${compScore}` : bucket.picks.length ? "comp —" : ""}</span>
+                              </p>
+                              <div className="grid grid-cols-5 gap-1">
+                                {bucket.picks.map((p, idx) => (
+                                  <div key={idx} className={`flex h-8 items-center justify-center rounded border ${isOurBucket ? "border-[var(--accent-cyan)]/40 bg-[var(--accent-cyan)]/10" : "border-[var(--accent-coral)]/40 bg-[var(--accent-coral)]/10"}`} title={getChampion(p.championId)?.displayName}>
+                                    <span className="truncate px-1 text-[9px] text-[var(--text-primary)]">{getChampion(p.championId)?.displayName.slice(0, 6)}</span>
+                                  </div>
+                                ))}
+                                {Array.from({ length: 5 - bucket.picks.length }).map((_, idx) => (
+                                  <div key={`e${idx}`} className="h-8 rounded border border-dashed border-[var(--border-subtle)]" />
+                                ))}
+                              </div>
                             </div>
-                          ))}
-                          {Array.from({ length: 5 - (g.blueTeamId === session.ourTeamId ? g.blue.picks.length : g.red.picks.length) }).map((_, idx) => (
-                            <div key={`e${idx}`} className="h-8 rounded border border-dashed border-[var(--border-subtle)]" />
-                          ))}
-                        </div>
+                          );
+                        })}
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Restrictions introduced</p>
                           <div className="mt-1 flex flex-wrap gap-1">
@@ -309,19 +366,30 @@ export function SeriesLab() {
                       </p>
                     )}
                     <textarea
-                      value={notes[n] ?? ""}
-                      onChange={(e) => setNotes((prev) => ({ ...prev, [n]: e.target.value }))}
+                      value={noteDrafts[n] ?? g?.notes ?? ""}
+                      onChange={(e) => setNoteDrafts((prev) => ({ ...prev, [n]: e.target.value }))}
                       placeholder="Strategy notes…"
                       aria-label={`Strategy notes for game ${n}`}
-                      className="mt-1 min-h-[46px] rounded border border-[var(--border-subtle)] bg-[var(--surface-2)]/70 px-2 py-1.5 text-[10px] text-[var(--text-secondary)] placeholder:text-[var(--text-disabled)]"
+                      disabled={!g}
+                      className="mt-1 min-h-[46px] rounded border border-[var(--border-subtle)] bg-[var(--surface-2)]/70 px-2 py-1.5 text-[10px] text-[var(--text-secondary)] placeholder:text-[var(--text-disabled)] disabled:opacity-40"
                     />
+                    {g && noteDrafts[n] !== undefined && noteDrafts[n] !== (g.notes ?? "") && (
+                      <button
+                        type="button"
+                        onClick={() => void saveGameNote(n)}
+                        disabled={savingNote !== null || busy}
+                        className="min-h-[30px] rounded border border-[var(--accent-cyan)]/50 bg-[var(--accent-cyan)]/10 px-2 py-1 text-[10px] font-medium text-[var(--accent-cyan)] disabled:opacity-50"
+                      >
+                        {savingNote === n ? "Saving…" : "Save notes"}
+                      </button>
+                    )}
                   </article>
                 );
               })}
             </div>
             {session.currentGame > 1 && (
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => setRouteSafe("draft")} className="min-h-[44px] rounded-md border border-[var(--border-active)] px-3 py-2 text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]">
+                <button type="button" onClick={() => navigate("draft")} className="min-h-[44px] rounded-md border border-[var(--border-active)] px-3 py-2 text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]">
                   Open Game {session.currentGame} in the Draft Room
                 </button>
                 <button type="button" onClick={() => setProgressHelpOpen(true)} className="min-h-[44px] rounded-md border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]">
@@ -409,6 +477,12 @@ export function SeriesLab() {
                       ))}
                     </p>
                     <p className="tnum mt-3 text-[11px] text-[var(--text-muted)]">Game 2 pool: <span className="font-semibold text-[var(--text-primary)]">{v.poolRemaining}</span> champions · {v.restrictedForNext.length} locked</p>
+                    <p className="tnum mt-1 text-[10px] text-[var(--text-muted)]">
+                      Our role pool: {Object.entries(v.rolePools.ours.byRole).map(([role, count]) => `${role} ${count}`).join(" · ")}
+                    </p>
+                    <p className="tnum mt-1 text-[10px] text-[var(--text-muted)]">
+                      Composition flexibility: {v.rolePools.ours.flexCount} flex picks · opponent options: {v.rolePools.opponent.availableCount} champions ({v.rolePools.opponent.flexCount} flex)
+                    </p>
                   </div>
                 ))}
                 <div className="rounded-xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber)]/[0.05] p-4">
@@ -419,6 +493,7 @@ export function SeriesLab() {
                     Newly restricted: {cf.delta.newlyRestricted.length > 0 ? cf.delta.newlyRestricted.map((c) => getChampion(c)?.displayName).join(", ") : "none"}.
                   </p>
                   <p className="tnum mt-2 text-[11px] text-[var(--text-muted)]">Pool delta: {cf.variant.poolRemaining - cf.base.poolRemaining >= 0 ? "+" : ""}{cf.variant.poolRemaining - cf.base.poolRemaining} champions</p>
+                  <p className="tnum mt-1 text-[11px] text-[var(--text-muted)]">Our available pool: {cf.base.rolePools.ours.availableCount} → {cf.variant.rolePools.ours.availableCount} · opponent options: {cf.base.rolePools.opponent.availableCount} → {cf.variant.rolePools.opponent.availableCount}</p>
                 </div>
               </div>
             ) : (
@@ -510,6 +585,3 @@ export function SeriesLab() {
   );
 }
 
-function setRouteSafe(route: "draft") {
-  window.location.hash = `/${route}`;
-}

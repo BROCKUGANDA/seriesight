@@ -318,6 +318,8 @@ export interface DraftGameState {
   redoStack: DraftGameAction[];
   currentVersion: number;
   invalidReason: string | null;
+  /** Coach strategy notes for this game (persisted with the session board). */
+  notes?: string;
 }
 
 export interface DraftSession {

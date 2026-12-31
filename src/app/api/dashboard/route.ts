@@ -3,6 +3,7 @@ import { ScoutingContext, buildInsights, analyticsDataset, datasetTeams } from "
 import { EvidenceLedger } from "@/domain/evidence/builder";
 import type { Insight } from "@/domain/types";
 import { listSessions } from "@/services/draft";
+import { recentJobs } from "@/services/datasources";
 import { registerLedgerRecords } from "@/services/evidence";
 
 export const dynamic = "force-dynamic";
@@ -86,6 +87,9 @@ export const GET = handler(async (req) => {
   }));
 
   const recentSessions = await listSessions(6);
+  const recentImports = await recentJobs();
+  const patches = [...new Set(dataset.series.map((s) => s.patch).filter(Boolean))].sort();
+  const currentPatch = patches.at(-1) ?? null;
 
   return ok(
     {
@@ -99,12 +103,14 @@ export const GET = handler(async (req) => {
         provider: dataset.provider,
         label: dataset.label,
         warnings: dataset.warnings,
+        patch: currentPatch,
         evidenceIds: metricEvidenceIds,
       },
       opponentTeams,
       upcoming,
       priorityInsights,
       recentSessions,
+      recentImports,
     },
     req,
   );

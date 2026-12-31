@@ -51,6 +51,55 @@ export interface FanOutSummary {
   failed: number;
 }
 
+export interface DeliveryOutcome {
+  id: string;
+  status: string;
+  attempts: number;
+  statusCode: number | null;
+  lastError: string | null;
+  deliveredAt: string | null;
+}
+
+/** Journal and attempt one delivery for a single endpoint. Shared by fan-out and endpoint tests. */
+export async function deliverEventToEndpoint(
+  event: IntegrationEvent,
+  endpoint: { id: string; url: string; secret: string },
+  hop = 0,
+): Promise<DeliveryOutcome> {
+  const delivery = await db.integrationDeliveryRecord.create({
+    data: { eventId: event.id, endpointId: endpoint.id },
+  });
+  const result = await deliverOnce(endpoint.url, endpoint.secret, event, hop);
+  const updated = await db.integrationDeliveryRecord.update({
+    where: { id: delivery.id },
+    data: {
+      attempts: result.attempts,
+      status: result.ok ? "delivered" : "failed",
+      lastStatusCode: result.statusCode,
+      lastError: result.error ?? null,
+      deliveredAt: result.ok ? new Date() : null,
+    },
+    select: { id: true, status: true, attempts: true, lastStatusCode: true, lastError: true, deliveredAt: true },
+  });
+  await db.integrationEndpointRecord.update({
+    where: { id: endpoint.id },
+    data: {
+      successCount: result.ok ? { increment: 1 } : undefined,
+      failureCount: result.ok ? undefined : { increment: 1 },
+      lastDeliveryAt: new Date(),
+      lastStatusCode: result.statusCode,
+    },
+  });
+  return {
+    id: updated.id,
+    status: updated.status,
+    attempts: updated.attempts,
+    statusCode: updated.lastStatusCode,
+    lastError: updated.lastError,
+    deliveredAt: updated.deliveredAt?.toISOString() ?? null,
+  };
+}
+
 /** Create delivery rows for every matching active endpoint, then attempt delivery. */
 export async function fanOutWebhooks(event: IntegrationEvent): Promise<FanOutSummary> {
   const hop = Number((event.payload as Record<string, unknown>)?.__hopCount ?? 0);
@@ -65,30 +114,8 @@ export async function fanOutWebhooks(event: IntegrationEvent): Promise<FanOutSum
   const summary: FanOutSummary = { endpointsMatched: matched.length, delivered: 0, failed: 0 };
 
   for (const endpoint of matched) {
-    const delivery = await db.integrationDeliveryRecord.create({
-      data: { eventId: event.id, endpointId: endpoint.id },
-    });
-    const result = await deliverOnce(endpoint.url, endpoint.secret, event, hop);
-    await db.integrationDeliveryRecord.update({
-      where: { id: delivery.id },
-      data: {
-        attempts: result.attempts,
-        status: result.ok ? "delivered" : "failed",
-        lastStatusCode: result.statusCode,
-        lastError: result.error ?? null,
-        deliveredAt: result.ok ? new Date() : null,
-      },
-    });
-    await db.integrationEndpointRecord.update({
-      where: { id: endpoint.id },
-      data: {
-        successCount: result.ok ? { increment: 1 } : undefined,
-        failureCount: result.ok ? undefined : { increment: 1 },
-        lastDeliveryAt: new Date(),
-        lastStatusCode: result.statusCode,
-      },
-    });
-    if (result.ok) summary.delivered += 1;
+    const delivery = await deliverEventToEndpoint(event, endpoint, hop);
+    if (delivery.status === "delivered") summary.delivered += 1;
     else summary.failed += 1;
   }
   return summary;

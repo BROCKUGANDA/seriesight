@@ -66,6 +66,7 @@ export function Collaboration() {
   const [inviteRole, setInviteRole] = useState<"coach" | "analyst" | "viewer">("coach");
   const [inviteToken, setInviteToken] = useState<InvitationResult | null>(null);
   const [workspaceName, setWorkspaceName] = useState("");
+  const [joinToken, setJoinToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
 
@@ -168,6 +169,25 @@ export function Collaboration() {
     }
   };
 
+  const acceptInvitation = async () => {
+    const token = joinToken.trim();
+    if (!/^[a-f0-9]{64}$/.test(token)) {
+      pushToast("Paste the 64-character invitation token.", "warn");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await apiPost<{ organizationId: string; workspaceId: string }>("/api/organizations/invitations", { token });
+      setJoinToken("");
+      loadOrganizations();
+      pushToast(`Invitation accepted — joined organization workspace ${result.workspaceId.slice(0, 8)}….`, "ok");
+    } catch (e) {
+      pushToast(errorMessage(e, "Could not accept the invitation."), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const createWorkspace = async () => {
     if (!selectedOrgId || workspaceName.trim().length < 2) {
       pushToast("Name the workspace (at least 2 characters).", "warn");
@@ -244,6 +264,31 @@ export function Collaboration() {
           </p>
         </header>
       </Reveal>
+
+      <Panel title="Join an organization" subtitle="Accept an invitation shared by an organization owner">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input
+            value={joinToken}
+            onChange={(e) => setJoinToken(e.target.value)}
+            placeholder="64-character invitation token"
+            aria-label="Invitation token"
+            autoComplete="off"
+            spellCheck={false}
+            className="min-h-[40px] min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-1)] px-3 py-2 font-mono text-xs text-[var(--text-primary)]"
+          />
+          <button
+            type="button"
+            onClick={() => void acceptInvitation()}
+            disabled={busy || joinToken.trim().length === 0}
+            className="min-h-[40px] rounded-md border border-[var(--border-active)] px-4 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--accent-cyan)] disabled:opacity-50"
+          >
+            Accept invitation
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+          The invitation must be issued to your signed-in coach email address; expired or already-used tokens are rejected by the server.
+        </p>
+      </Panel>
 
       {organizations.length === 0 ? (
         <EmptyState

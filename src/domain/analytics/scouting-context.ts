@@ -35,6 +35,8 @@ export interface ScoutingFilters {
   toDate?: string;
   gameNumber?: number;
   role?: Role | "all";
+  /** Restrict to games where the analyzed team picked or banned this champion. */
+  championId?: string;
 }
 
 export function analyticsDataset(): SelectedDataset {
@@ -117,6 +119,18 @@ export interface ChampionUsage {
   players: string[];
 }
 
+export interface RepeatedComposition {
+  championIds: string[];
+  occurrences: number;
+  gameIds: string[];
+}
+
+export interface CrossGameShift {
+  gameNumber: number;
+  games: number;
+  topChampions: { championId: string; picks: number }[];
+}
+
 export interface OpponentSummary {
   teamId: string;
   gamesAnalyzed: number;
@@ -138,6 +152,12 @@ function inFilters(game: DraftGame, teamId: string, f: ScoutingFilters, seriesIn
   if (f.fromDate && game.startedAt < f.fromDate) return false;
   if (f.toDate && game.startedAt > `${f.toDate}T23:59:59Z`) return false;
   if (f.gameNumber && game.gameNumber !== f.gameNumber) return false;
+  if (f.championId) {
+    const involved = [...game.draft.picks, ...game.draft.bans].some(
+      (p) => p.teamId === teamId && p.championId === f.championId,
+    );
+    if (!involved) return false;
+  }
   if (f.tournamentId) {
     const series = seriesIndex.get(game.seriesId);
     if (!series || series.tournamentId !== f.tournamentId) return false;
@@ -353,7 +373,7 @@ export class ScoutingContext {
   }
 
   /** Repeated compositions: pick-sets used in >= 2 games of the filtered dataset. */
-  repeatedCompositions(): { championIds: string[]; occurrences: number; gameIds: string[] }[] {
+  repeatedCompositions(): RepeatedComposition[] {
     const map = new Map<string, { championIds: string[]; occurrences: number; gameIds: string[] }>();
     for (const g of this.draftGames.filter((g) => g.coverage.draft)) {
       const set = g.draft.picks
@@ -370,7 +390,7 @@ export class ScoutingContext {
   }
 
   /** Pick-priority drift by game number (Fearless adaptation signal). */
-  crossGameShift(): { gameNumber: number; games: number; topChampions: { championId: string; picks: number }[] }[] {
+  crossGameShift(): CrossGameShift[] {
     const byGame = new Map<number, Map<string, number>>();
     for (const g of this.draftGames.filter((g) => g.coverage.draft)) {
       const inner = byGame.get(g.gameNumber) ?? new Map<string, number>();
@@ -398,16 +418,20 @@ export class ScoutingContext {
     role: Role;
     flexRoles: Role[];
     games: number;
-    champions: { championId: string; displayName: string; picks: number }[];
+    champions: { championId: string; displayName: string; picks: number; pickRate: number | null }[];
   }[] {
     const map = new Map<string, Map<string, number>>();
     const roles = new Map<string, Role[]>();
+    const gamesByPlayer = new Map<string, Set<string>>();
     for (const g of this.eligibleGames) {
       if (!g.coverage.players) continue;
       for (const p of g.draft.picks.filter((p) => p.teamId === this.teamId && p.playerId)) {
         const pool = map.get(p.playerId!) ?? new Map<string, number>();
         pool.set(p.championId, (pool.get(p.championId) ?? 0) + 1);
         map.set(p.playerId!, pool);
+        const played = gamesByPlayer.get(p.playerId!) ?? new Set<string>();
+        played.add(g.id);
+        gamesByPlayer.set(p.playerId!, played);
         const r = roles.get(p.playerId!) ?? [];
         if (!r.includes(p.role)) r.push(p.role);
         roles.set(p.playerId!, r);
@@ -415,14 +439,20 @@ export class ScoutingContext {
     }
     return [...map.entries()].map(([playerId, pool]) => {
       const usedRoles = roles.get(playerId) ?? [];
+      const games = gamesByPlayer.get(playerId)?.size ?? 0;
       return {
         playerId,
         handle: playerId.split("-").slice(1).join("-"),
         role: usedRoles[0] ?? "TOP",
         flexRoles: usedRoles.slice(1),
-        games: [...pool.values()].reduce((s, v) => s + v, 0),
+        games,
         champions: [...pool.entries()]
-          .map(([championId, picks]) => ({ championId, displayName: getChampion(championId)?.displayName ?? championId, picks }))
+          .map(([championId, picks]) => ({
+            championId,
+            displayName: getChampion(championId)?.displayName ?? championId,
+            picks,
+            pickRate: games > 0 ? picks / games : null,
+          }))
           .sort((a, b) => b.picks - a.picks),
       };
     });

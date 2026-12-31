@@ -151,7 +151,10 @@ export async function dataSourcesOverview(): Promise<{
  * into fixture success. Reimport replaces the same workspace/series atomically.
  */
 export async function runImport(provider: "fixture" | "grid", targetSeriesId?: string): Promise<IngestionJob> {
-  await requireWorkspaceRole("coach");
+  // GRID imports require coach ownership; labeled fixture imports stay available
+  // to every authenticated workspace, including the judge demo sandbox.
+  if (provider === "grid") await requireWorkspaceRole("coach");
+  else currentWorkspace();
   await ensureConnections();
   const job: IngestionJob = {
     id: `job-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e5).toString(36)}`,

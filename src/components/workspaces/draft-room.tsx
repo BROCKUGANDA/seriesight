@@ -24,6 +24,13 @@ interface ChampionCatalogue { champions: Champion[]; metadataVersion: string; me
 interface RecommendationsPayload { picks: Recommendation[]; bans: Recommendation[]; alternatives: CompositionProfile[] }
 interface ActionResult { session: DraftSession; availability: Record<string, { available: boolean; reasons: { kind: string; detail: string }[] }>; progress: { applied: number; total: number; pct: number } }
 interface TeamRow { id: string; shortName: string; name: string; isOurTeam: boolean }
+interface Relationships {
+  synergies: { championIds: [string, string]; displayNames: [string, string]; games: number; wins: number; winRate: number | null }[];
+  matchups: { championIds: [string, string]; displayNames: [string, string]; games: number; wins: number; winRate: number | null }[];
+  flexOptions: { championId: string; displayName: string; primaryRole: Role; flexRoles: Role[] }[];
+  roleAlternatives: { role: Role; available: number; topChampions: string[] }[];
+  limitations: string[];
+}
 
 
 export function DraftRoom() {
@@ -47,6 +54,11 @@ export function DraftRoom() {
   const [cfgCustom, setCfgCustom] = useState(false);
   const [cfgSequence, setCfgSequence] = useState<DraftRulesetAction[]>(() => STANDARD_SEQUENCE.map((slot) => ({ ...slot })));
   const [cfgPool, setCfgPool] = useState<string[] | null>(null);
+  const [tournaments, setTournaments] = useState<{ id: string; title: string }[]>([]);
+  const [patches, setPatches] = useState<string[]>([]);
+  const [cfgTournament, setCfgTournament] = useState("");
+  const [cfgPatch, setCfgPatch] = useState("");
+  const [players, setPlayers] = useState<{ id: string; playerKey: string; handle: string }[]>([]);
   // board
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<Role | "all">("all");
@@ -58,6 +70,13 @@ export function DraftRoom() {
   const [recsError, setRecsError] = useState(false);
   const [expandedRec, setExpandedRec] = useState<string | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [relationships, setRelationships] = useState<Relationships | null>(null);
+  const [champHistory, setChampHistory] = useState<{
+    usage: { picks: number; bans: number; eligibleGames: number; pickRate: { value: number | null }; banRate: { value: number | null }; winRate: { value: number | null } | null; firstRotationPicks: number; bySide: { BLUE: { picks: number; games: number }; RED: { picks: number; games: number } } } | null;
+    sideDependence: { delta: number; blue: { value: number | null }; red: { value: number | null }; intervalsDisjoint: boolean } | null;
+    patchDistribution: Record<string, { games: number; picks: number; bans: number }>;
+    recentGames: { gameId: string; patch: string; startedAt: string; picks: { teamId: string; side: Side; role: Role | null; order: number }[]; bans: { teamId: string; side: Side; order: number }[] }[];
+  } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
   const loadCatalogue = useCallback(async () => {
@@ -91,6 +110,9 @@ export function DraftRoom() {
       void loadCatalogue();
       void loadTeams();
     });
+    apiFetch<{ id: string; title: string }[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
+    apiFetch<{ patch: string }[]>("/api/series").then((rows) => setPatches([...new Set(rows.map((s) => s.patch))].sort())).catch(() => setPatches([]));
+    apiFetch<{ players: { id: string; playerKey: string; handle: string }[] }>("/api/players").then((res) => setPlayers(res.players)).catch(() => setPlayers([]));
   }, [loadCatalogue, loadTeams]);
 
   const session = activeSession;
@@ -134,6 +156,32 @@ export function DraftRoom() {
     if (sessionId) queueMicrotask(() => void refreshRecs(sessionId));
   }, [session, refreshRecs]);
 
+  const sessionIdForRelationships = session?.id;
+  const sessionVersionForRelationships = session?.stateVersion;
+  useEffect(() => {
+    if (!sessionIdForRelationships) {
+      queueMicrotask(() => setRelationships(null));
+      return;
+    }
+    let cancelled = false;
+    apiFetch<Relationships>(`/api/draft/sessions/${encodeURIComponent(sessionIdForRelationships)}/relationships`)
+      .then((data) => { if (!cancelled) setRelationships(data); })
+      .catch(() => { if (!cancelled) setRelationships(null); });
+    return () => { cancelled = true; };
+  }, [sessionIdForRelationships, sessionVersionForRelationships]);
+
+  useEffect(() => {
+    if (!selected || !session) {
+      queueMicrotask(() => setChampHistory(null));
+      return;
+    }
+    let cancelled = false;
+    apiFetch<NonNullable<typeof champHistory>>(`/api/champions/${encodeURIComponent(selected)}/history?teamId=${encodeURIComponent(session.opponentTeamId)}`)
+      .then((data) => { if (!cancelled) setChampHistory(data); })
+      .catch(() => { if (!cancelled) setChampHistory(null); });
+    return () => { cancelled = true; };
+  }, [selected, session]);
+
   const createSession = async () => {
     setBusy(true);
     setError(null);
@@ -149,6 +197,8 @@ export function DraftRoom() {
         modeOverride: cfgMode,
         scopeOverride: cfgMode === "none" ? undefined : cfgScope,
         ourSide: cfgSide,
+        tournamentId: cfgTournament || null,
+        patch: cfgPatch || undefined,
       });
       setActiveSession(s);
       setSelected(null);
@@ -340,6 +390,18 @@ export function DraftRoom() {
                 <option value="RED">Red side</option>
               </select>
             </Field>
+            <Field label="Tournament">
+              <select value={cfgTournament} onChange={(e) => setCfgTournament(e.target.value)} className="cfg-select" aria-label="Tournament">
+                <option value="">Unscoped / practice</option>
+                {tournaments.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+              </select>
+            </Field>
+            <Field label="Patch">
+              <select value={cfgPatch} onChange={(e) => setCfgPatch(e.target.value)} className="cfg-select" aria-label="Patch">
+                <option value="">Current dataset patch</option>
+                {patches.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </Field>
           </div>
           <label className="mt-4 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
             <input type="checkbox" checked={cfgCustom} onChange={(event) => setCfgCustom(event.target.checked)} aria-label="Custom tournament rules" />
@@ -381,6 +443,21 @@ export function DraftRoom() {
               {game.status === "finalized" && <span className="rounded-full bg-[var(--accent-green)]/10 px-2 py-0.5 text-[var(--accent-green)]">finalized</span>}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const blob = new Blob([JSON.stringify(session, null, 2)], { type: "application/json" });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = `seriesight-session-${session.id.slice(0, 8)}.json`;
+                  link.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="ctrl-btn"
+              >
+                Export JSON
+              </button>
               <button type="button" disabled={busy || game.actions.length === 0 || game.status !== "drafting"} onClick={() => mutate((id, v) => apiPost(`/api/draft/sessions/${id}/undo`, { expectedStateVersion: v }))} className="ctrl-btn">Undo</button>
               <button type="button" disabled={busy || game.redoStack.length === 0 || game.status !== "drafting"} onClick={() => mutate((id, v) => apiPost(`/api/draft/sessions/${id}/redo`, { expectedStateVersion: v }))} className="ctrl-btn">Redo</button>
               <button type="button" disabled={busy || game.status !== "drafting"} onClick={() => setResetConfirmOpen(true)} className="ctrl-btn">Reset</button>
@@ -453,8 +530,8 @@ export function DraftRoom() {
 
               {/* Draft board */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <SideBoard game={game} side="BLUE" label={game.blueTeamId} isOur={ourSideInGame === "BLUE"} onAssignRole={(pickIndex, role) => mutate((id, v) => apiPost(`/api/draft/sessions/${id}/roles`, { side: "BLUE", pickIndex, role, expectedStateVersion: v }))} />
-                <SideBoard game={game} side="RED" label={game.redTeamId} isOur={ourSideInGame === "RED"} onAssignRole={(pickIndex, role) => mutate((id, v) => apiPost(`/api/draft/sessions/${id}/roles`, { side: "RED", pickIndex, role, expectedStateVersion: v }))} />
+                <SideBoard game={game} side="BLUE" label={game.blueTeamId} isOur={ourSideInGame === "BLUE"} players={players} onAssignRole={(pickIndex, role, playerId) => mutate((id, v) => apiPost(`/api/draft/sessions/${id}/roles`, { side: "BLUE", pickIndex, role, playerId, expectedStateVersion: v }))} />
+                <SideBoard game={game} side="RED" label={game.redTeamId} isOur={ourSideInGame === "RED"} players={players} onAssignRole={(pickIndex, role, playerId) => mutate((id, v) => apiPost(`/api/draft/sessions/${id}/roles`, { side: "RED", pickIndex, role, playerId, expectedStateVersion: v }))} />
               </div>
 
               {/* Champion grid */}
@@ -601,6 +678,69 @@ export function DraftRoom() {
                 )}
               </Panel>
 
+              <Panel title="Champion relationships" subtitle="Observed synergy, matchup, flex and role-alt samples for the current game">
+                {!relationships ? (
+                  <SkeletonBlock className="h-32" />
+                ) : (
+                  <div className="flex flex-col gap-3 text-[11px] text-[var(--text-secondary)]">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-cyan)]">Historical synergies (current picks)</p>
+                      {relationships.synergies.length === 0 ? (
+                        <p className="mt-1 text-[var(--text-muted)]">No observed co-occurrence sample among our picks yet.</p>
+                      ) : (
+                        <ul className="mt-1 space-y-1">
+                          {relationships.synergies.slice(0, 5).map((s) => (
+                            <li key={s.championIds.join("-")} className="flex justify-between gap-2">
+                              <span>{s.displayNames.join(" + ")}</span>
+                              <span className="tnum font-mono text-[var(--text-muted)]">{s.wins}/{s.games} wins ({formatPct(s.winRate)})</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-violet)]">Opponent matchups</p>
+                      {relationships.matchups.length === 0 ? (
+                        <p className="mt-1 text-[var(--text-muted)]">No observed matchup sample for these champions.</p>
+                      ) : (
+                        <ul className="mt-1 space-y-1">
+                          {relationships.matchups.slice(0, 5).map((m) => (
+                            <li key={m.championIds.join("-")} className="flex justify-between gap-2">
+                              <span>{m.displayNames[0]} vs {m.displayNames[1]}</span>
+                              <span className="tnum font-mono text-[var(--text-muted)]">{m.wins}/{m.games} ({formatPct(m.winRate)})</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-green)]">Flex-pick possibilities (available pool)</p>
+                      <p className="mt-1 flex flex-wrap gap-1.5">
+                        {relationships.flexOptions.length === 0 ? (
+                          <span className="text-[var(--text-muted)]">No flex champions available.</span>
+                        ) : relationships.flexOptions.slice(0, 8).map((f) => (
+                          <span key={f.championId} className="rounded bg-[var(--surface-3)] px-1.5 py-0.5 text-[10px]">
+                            {f.displayName} <span className="text-[var(--text-muted)]">{f.primaryRole}/{f.flexRoles.join("/")}</span>
+                          </span>
+                        ))}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-amber)]">Role alternatives (available pool)</p>
+                      <ul className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono text-[10px]">
+                        {relationships.roleAlternatives.map((r) => (
+                          <li key={r.role} className="flex justify-between gap-2">
+                            <span>{r.role}</span>
+                            <span className="text-[var(--text-muted)]">{r.available} · {r.topChampions.slice(0, 2).join(", ") || "—"}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">{relationships.limitations[0]}</p>
+                  </div>
+                )}
+              </Panel>
+
               <Panel title="Composition balance" subtitle="Our picks so far — coach-curated trait vectors">
                 {!compProfile ? (
                   <SkeletonBlock className="h-40" />
@@ -623,6 +763,44 @@ export function DraftRoom() {
                   </div>
                 )}
               </Panel>
+
+              {selected && (
+                <Panel title="Champion history" subtitle={`${getChampion(selected)?.displayName ?? selected} · vs ${session.opponentTeamId} in this dataset`}>
+                  {!champHistory ? (
+                    <p className="text-xs text-[var(--text-muted)]">No recorded pick/ban history for this champion in the current dataset.</p>
+                  ) : (
+                    <div className="flex flex-col gap-2 text-[11px] text-[var(--text-secondary)]">
+                      {champHistory.usage ? (
+                        <p className="tnum">
+                          {champHistory.usage.picks} picks / {champHistory.usage.bans} bans in {champHistory.usage.eligibleGames} draft-covered games · first rotation {champHistory.usage.firstRotationPicks} · pick rate {formatPct(champHistory.usage.pickRate.value)} · ban rate {formatPct(champHistory.usage.banRate.value)}
+                        </p>
+                      ) : (
+                        <p>No picks or bans recorded for this team under the dataset.</p>
+                      )}
+                      {champHistory.usage && (
+                        <p className="tnum font-mono text-[10px] text-[var(--text-muted)]">
+                          Blue {champHistory.usage.bySide.BLUE.picks}/{champHistory.usage.bySide.BLUE.games} · Red {champHistory.usage.bySide.RED.picks}/{champHistory.usage.bySide.RED.games}{champHistory.sideDependence ? ` · delta ${formatPct(champHistory.sideDependence.delta)}${champHistory.sideDependence.intervalsDisjoint ? " (CIs disjoint)" : ""}` : ""}
+                        </p>
+                      )}
+                      {Object.keys(champHistory.patchDistribution).length > 0 && (
+                        <p className="font-mono text-[10px] text-[var(--text-muted)]">
+                          Patch split: {Object.entries(champHistory.patchDistribution).map(([p, v]) => `${p} ×${v.games} (${v.picks}p/${v.bans}b)`).join(" · ")}
+                        </p>
+                      )}
+                      {champHistory.recentGames.length > 0 && (
+                        <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto font-mono text-[10px]">
+                          {champHistory.recentGames.slice(0, 5).map((g) => (
+                            <li key={g.gameId} className="flex items-center justify-between gap-2 rounded bg-[var(--surface-2)]/60 px-2 py-1">
+                              <span>{g.gameId}</span>
+                              <span className="text-[var(--text-muted)]">patch {g.patch} · {g.picks.length ? `pick ×${g.picks.length}` : `ban ×${g.bans.length}`}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </Panel>
+              )}
 
               {recs && recs.alternatives.length > 0 && (
                 <Panel title="Alternative compositions" subtitle="Greedy builds from the available pool">
@@ -692,13 +870,15 @@ function SideBoard({
   side,
   label,
   isOur,
+  players,
   onAssignRole,
 }: {
   game: DraftGameState;
   side: Side;
   label: string;
   isOur: boolean;
-  onAssignRole: (pickIndex: number, role: Role) => void;
+  players: { id: string; playerKey: string; handle: string }[];
+  onAssignRole: (pickIndex: number, role: Role, playerId?: string | null) => void;
 }) {
   const bucket = side === "BLUE" ? game.blue : game.red;
   return (
@@ -746,6 +926,19 @@ function SideBoard({
                 </select>
               ) : (
                 <span className="font-mono text-[10px] text-[var(--text-muted)]">{p.role ?? "unassigned"}</span>
+              )}
+              {isOur && game.status === "drafting" && p.role && (
+                <select
+                  value={p.playerId ?? ""}
+                  onChange={(e) => onAssignRole(i, p.role as Role, e.target.value || null)}
+                  aria-label={`Assign player to ${champ?.displayName}`}
+                  className="max-w-[86px] rounded border border-[var(--border-subtle)] bg-[var(--surface-2)] px-1 py-1 text-[9px] text-[var(--text-secondary)]"
+                >
+                  <option value="">player…</option>
+                  {players.map((pl) => (
+                    <option key={pl.id} value={pl.playerKey}>{pl.handle}</option>
+                  ))}
+                </select>
               )}
             </div>
           );

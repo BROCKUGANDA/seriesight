@@ -18,6 +18,10 @@ export interface ScoutingFiltersLike {
   patch?: string;
   side?: "BLUE" | "RED" | "both";
   gameNumber?: number;
+  fromDate?: string;
+  toDate?: string;
+  role?: "TOP" | "JUNGLE" | "MID" | "BOT" | "SUPPORT" | "all";
+  championId?: string;
 }
 
 interface TeamRow { id: string; name: string; shortName: string; region: string; isOurTeam: boolean }
@@ -29,11 +33,39 @@ interface Profile {
   summary: OpponentSummary;
   usage: ChampionUsage[];
   insights: Insight[];
-  players: { playerId: string; handle: string; role: string; flexRoles: string[]; games: number; champions: { championId: string; displayName: string; picks: number }[] }[];
+  players: { playerId: string; handle: string; role: string; flexRoles: string[]; games: number; champions: { championId: string; displayName: string; picks: number; pickRate: number | null }[] }[];
   sideSplit: { BLUE: number; RED: number };
   evidenceCount: number;
 }
 interface TournamentRow { id: string; title: string }
+interface ChampionRow { id: string; displayName: string }
+interface Trends {
+  crossGame: { gameNumber: number; games: number; topChampions: { championId: string; picks: number }[] }[];
+  repeatedCompositions: { championIds: string[]; occurrences: number; gameIds: string[] }[];
+  macro: { objectiveCoverage: number; excludedGames: number };
+}
+interface Fingerprint {
+  sample: { games: number; drafts: number };
+  signatureChampions: { championId: string; displayName: string; picks: number; bans: number; eligibleGames: number; pickRate: number | null; banRate: number | null }[];
+  firstRotationPriority: { championId: string; displayName: string; firstRotationPicks: number; eligibleGames: number } | null;
+  banPriority: { championId: string; displayName: string; bans: number; eligibleGames: number } | null;
+  sideTendency: { blueGames: number; redGames: number; blueShare: number | null };
+  limitations: string[];
+}
+interface PatchComparison {
+  basePatch: string;
+  targetPatch: string;
+  baseGames: number;
+  targetGames: number;
+  changes: {
+    championId: string;
+    displayName: string;
+    base: { picks: number; bans: number; pickRate: number | null; banRate: number | null };
+    target: { picks: number; bans: number; pickRate: number | null; banRate: number | null };
+    pickRateDelta: number | null;
+    banRateDelta: number | null;
+  }[];
+}
 interface WatchItem { id: string; teamId: string; label: string; createdAt: string }
 
 const CHAMPION_USAGE_LIMIT = 10;
@@ -46,6 +78,13 @@ export function OpponentIntelligence() {
   const [selected, setSelected] = useState("NVX");
   const [filters, setFilters] = useState<ScoutingFiltersLike>({ side: "both" });
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [trends, setTrends] = useState<Trends | null>(null);
+  const [fingerprint, setFingerprint] = useState<Fingerprint | null>(null);
+  const [champions, setChampions] = useState<ChampionRow[]>([]);
+  const [cmpBase, setCmpBase] = useState("");
+  const [cmpTarget, setCmpTarget] = useState("");
+  const [comparison, setComparison] = useState<PatchComparison | null>(null);
+  const [cmpLoading, setCmpLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ApiClientError | null>(null);
   const [openInsight, setOpenInsight] = useState<Insight | null>(null);
@@ -61,6 +100,7 @@ export function OpponentIntelligence() {
     apiFetch<TournamentRow[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
     apiFetch<Series[]>("/api/series").then(setSeries).catch(() => setSeries([]));
     apiFetch<{ watchlist: WatchItem[] }>("/api/watchlist").then((data) => setWatchlist(data.watchlist)).catch(() => setWatchlist([]));
+    apiFetch<{ champions: ChampionRow[] }>("/api/champions").then((data) => setChampions(data.champions)).catch(() => setChampions([]));
   }, []);
 
   const loadProfile = useCallback(() => {
@@ -69,11 +109,22 @@ export function OpponentIntelligence() {
     if (filters.patch) params.set("patch", filters.patch);
     if (filters.side && filters.side !== "both") params.set("side", filters.side);
     if (filters.gameNumber) params.set("gameNumber", String(filters.gameNumber));
+    if (filters.fromDate) params.set("fromDate", filters.fromDate);
+    if (filters.toDate) params.set("toDate", filters.toDate);
+    if (filters.role && filters.role !== "all") params.set("role", filters.role);
+    if (filters.championId) params.set("championId", filters.championId);
     setLoading(true);
     setError(null);
-    apiFetch<Profile>(`/api/scouting/opponents/${selected}?${params.toString()}`)
-      .then((p) => {
+    Promise.all([
+      apiFetch<Profile>(`/api/scouting/opponents/${selected}?${params.toString()}`),
+      apiFetch<Omit<Trends, "macro"> & { macro: Trends["macro"] }>(`/api/scouting/opponents/${selected}/trends?${params.toString()}`).catch(() => null),
+      apiFetch<Fingerprint>(`/api/scouting/opponents/${selected}/fingerprint?${params.toString()}`).catch(() => null),
+    ])
+      .then(([p, t, f]) => {
         setProfile(p);
+        setTrends(t);
+        setFingerprint(f);
+        setComparison(null);
         setOpenInsight(p.insights[0] ?? null);
       })
       .catch((e: ApiClientError) => setError(e))
@@ -118,6 +169,25 @@ export function OpponentIntelligence() {
 
   // Patches derive from the dataset — no hardcoded values on this screen.
   const patches = useMemo(() => Array.from(new Set((series ?? []).map((s) => s.patch))).sort(), [series]);
+
+  const comparePatches = async () => {
+    if (!cmpBase || !cmpTarget) {
+      pushToast("Choose both a base patch and a target patch.", "warn");
+      return;
+    }
+    setCmpLoading(true);
+    try {
+      const params = new URLSearchParams({ basePatch: cmpBase, targetPatch: cmpTarget });
+      if (filters.tournamentId) params.set("tournamentId", filters.tournamentId);
+      if (filters.side && filters.side !== "both") params.set("side", filters.side);
+      const result = await apiFetch<PatchComparison>(`/api/scouting/opponents/${selected}/patch-compare?${params.toString()}`);
+      setComparison(result);
+    } catch (e) {
+      pushToast(e instanceof ApiClientError ? e.message : "Could not compare patches.", "error");
+    } finally {
+      setCmpLoading(false);
+    }
+  };
   const filteredSeries = useMemo(() => {
     if (!series) return [];
     return series.filter((s) => (s.teamAId === selected || s.teamBId === selected) && (!filters.tournamentId || s.tournamentId === filters.tournamentId));
@@ -229,7 +299,37 @@ export function OpponentIntelligence() {
                 onChange={(v) => setFilters((f) => ({ ...f, gameNumber: v ? Number(v) : undefined }))}
                 options={[["", "Any"], ["1", "Game 1"], ["2", "Game 2"], ["3", "Game 3"], ["4", "Game 4"], ["5", "Game 5"]]}
               />
-              {(filters.tournamentId || filters.patch || (filters.side && filters.side !== "both") || filters.gameNumber) && (
+              <FilterSelect
+                label="Role"
+                value={filters.role ?? "all"}
+                onChange={(v) => setFilters((f) => ({ ...f, role: v as ScoutingFiltersLike["role"] }))}
+                options={[["all", "All roles"], ["TOP", "TOP"], ["JUNGLE", "JUNGLE"], ["MID", "MID"], ["BOT", "BOT"], ["SUPPORT", "SUPPORT"]]}
+              />
+              <FilterSelect
+                label="Champion"
+                value={filters.championId ?? ""}
+                onChange={(v) => setFilters((f) => ({ ...f, championId: v || undefined }))}
+                options={[["", "All champions"], ...champions.map((c) => [c.id, c.displayName] as [string, string])]}
+              />
+              <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                From
+                <input
+                  type="date"
+                  value={filters.fromDate ?? ""}
+                  onChange={(e) => setFilters((f) => ({ ...f, fromDate: e.target.value || undefined }))}
+                  className="min-h-[40px] rounded-md border border-[var(--border-subtle)] bg-[var(--surface-2)] px-2 py-1.5 text-xs text-[var(--text-primary)]"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                To
+                <input
+                  type="date"
+                  value={filters.toDate ?? ""}
+                  onChange={(e) => setFilters((f) => ({ ...f, toDate: e.target.value || undefined }))}
+                  className="min-h-[40px] rounded-md border border-[var(--border-subtle)] bg-[var(--surface-2)] px-2 py-1.5 text-xs text-[var(--text-primary)]"
+                />
+              </label>
+              {(filters.tournamentId || filters.patch || (filters.side && filters.side !== "both") || filters.gameNumber || filters.fromDate || filters.toDate || (filters.role && filters.role !== "all") || filters.championId) && (
                 <button type="button" onClick={() => setFilters({ side: "both" })} className="min-h-[44px] px-2 text-xs font-medium text-[var(--accent-cyan)] hover:underline">
                   Clear filters
                 </button>
@@ -344,6 +444,160 @@ export function OpponentIntelligence() {
                 </Panel>
               </div>
 
+              {/* Cross-game adaptation and repeated compositions (trends API) */}
+              <Panel title="Cross-game adaptation & repeated compositions" subtitle="Pick-priority shifts by game number and repeated comps under the active filters">
+                {!trends ? (
+                  <p className="text-xs text-[var(--text-muted)]">Trend analysis unavailable for the current filter.</p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-cyan)]">Pick priority by game number</p>
+                      {trends.crossGame.length === 0 ? (
+                        <p className="mt-2 text-xs text-[var(--text-muted)]">No drafted games in the current filter.</p>
+                      ) : (
+                        <ul className="mt-2 space-y-1.5 text-xs">
+                          {trends.crossGame.map((g) => (
+                            <li key={g.gameNumber} className="flex flex-wrap items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-2)]/50 px-2.5 py-2">
+                              <span className="font-mono text-[10px] text-[var(--text-muted)]">G{g.gameNumber} · {g.games} games</span>
+                              {g.topChampions.length === 0 && <span className="text-[var(--text-disabled)]">no picks</span>}
+                              {g.topChampions.map((c) => {
+                                const champion = champions.find((x) => x.id === c.championId);
+                                return (
+                                  <span key={c.championId} className="rounded bg-[var(--surface-3)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]">
+                                    {champion?.displayName ?? c.championId} <span className="tnum text-[var(--text-muted)]">×{c.picks}</span>
+                                  </span>
+                                );
+                              })}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-violet)]">Repeated compositions</p>
+                      {trends.repeatedCompositions.length === 0 ? (
+                        <p className="mt-2 text-xs text-[var(--text-muted)]">No repeated five-champion composition has appeared in at least two games of this filter.</p>
+                      ) : (
+                        <ul className="mt-2 space-y-1.5 text-xs">
+                          {trends.repeatedCompositions.map((comp) => (
+                            <li key={comp.championIds.join("-")} className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-2)]/50 px-2.5 py-2">
+                              <span className="font-mono text-[10px] text-[var(--accent-violet)]">{comp.occurrences}× across {comp.gameIds.length} games</span>
+                              <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                                {comp.championIds.map((id) => champions.find((c) => c.id === id)?.displayName ?? id).join(" · ")}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-[var(--text-muted)] lg:col-span-2">
+                      Objective coverage in this filter: {trends.macro.objectiveCoverage} games; excluded for missing timelines: {trends.macro.excludedGames}.
+                    </p>
+                  </div>
+                )}
+              </Panel>
+
+              {/* Strategy fingerprint */}
+              {fingerprint && (
+                <Panel title="Opponent strategy fingerprint" subtitle={`Derived from ${fingerprint.sample.drafts} draft-covered games (${fingerprint.sample.games} total) under the current filters`}>
+                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-cyan)]">Signature champions</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {fingerprint.signatureChampions.map((c) => (
+                          <span key={c.championId} className="rounded bg-[var(--surface-3)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]">
+                            {c.displayName} <span className="tnum text-[var(--text-muted)]">{c.picks}p/{c.bans}b · {formatPct(c.pickRate)}</span>
+                          </span>
+                        ))}
+                        {fingerprint.signatureChampions.length === 0 && <span className="text-xs text-[var(--text-muted)]">No champion activity in filter.</span>}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-violet)]">First-rotation priority</p>
+                      <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                        {fingerprint.firstRotationPriority
+                          ? `${fingerprint.firstRotationPriority.displayName} — ${fingerprint.firstRotationPriority.firstRotationPicks} first-rotation picks across ${fingerprint.firstRotationPriority.eligibleGames} games`
+                          : "No first-rotation sample."}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-amber)]">Ban priority</p>
+                      <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                        {fingerprint.banPriority
+                          ? `${fingerprint.banPriority.displayName} — banned ${fingerprint.banPriority.bans} times across ${fingerprint.banPriority.eligibleGames} games`
+                          : "No ban sample."}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-green)]">Side tendency</p>
+                      <p className="tnum mt-2 text-xs text-[var(--text-secondary)]">
+                        Blue {fingerprint.sideTendency.blueGames} games · Red {fingerprint.sideTendency.redGames} games
+                        {fingerprint.sideTendency.blueShare !== null ? ` · blue share ${formatPct(fingerprint.sideTendency.blueShare)}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <ul className="mt-3 space-y-1 text-[10px] text-[var(--text-muted)]">
+                    {fingerprint.limitations.map((l) => <li key={l}>· {l}</li>)}
+                  </ul>
+                </Panel>
+              )}
+
+              {/* Patch transition comparison */}
+              <Panel title="Patch transition comparison" subtitle="Compare observed pick/ban priority for this opponent between two dataset patches">
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Base patch
+                    <select value={cmpBase} onChange={(e) => setCmpBase(e.target.value)} className="cfg-select" aria-label="Base patch">
+                      <option value="">Select patch</option>
+                      {patches.map((p) => <option key={p} value={p}>{p}</option>)}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Target patch
+                    <select value={cmpTarget} onChange={(e) => setCmpTarget(e.target.value)} className="cfg-select" aria-label="Target patch">
+                      <option value="">Select patch</option>
+                      {patches.map((p) => <option key={p} value={p}>{p}</option>)}
+                    </select>
+                  </label>
+                  <button type="button" onClick={() => void comparePatches()} disabled={cmpLoading || !cmpBase || !cmpTarget} className="ctrl-btn">
+                    {cmpLoading ? "Comparing…" : "Compare patches"}
+                  </button>
+                </div>
+                {comparison && (
+                  <div className="scroll-x mt-4 overflow-x-auto">
+                    <p className="mb-2 text-[11px] text-[var(--text-muted)]">
+                      {comparison.basePatch} ({comparison.baseGames} draft-covered games) → {comparison.targetPatch} ({comparison.targetGames} draft-covered games). Deltas are percentage points of draft-covered games; missing samples stay “—”.
+                    </p>
+                    <table className="w-full min-w-[520px] text-left text-xs">
+                      <thead className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                        <tr>
+                          <th className="pb-2 pr-3 font-medium">Champion</th>
+                          <th className="pb-2 pr-3 text-right font-medium">{comparison.basePatch} pick / ban</th>
+                          <th className="pb-2 pr-3 text-right font-medium">{comparison.targetPatch} pick / ban</th>
+                          <th className="pb-2 text-right font-medium">Delta</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-subtle)]">
+                        {comparison.changes.map((c) => (
+                          <tr key={c.championId}>
+                            <td className="py-2 pr-3 text-[var(--text-primary)]">{c.displayName}</td>
+                            <td className="tnum py-2 pr-3 text-right text-[var(--text-secondary)]">{formatPct(c.base.pickRate)} / {formatPct(c.base.banRate)}</td>
+                            <td className="tnum py-2 pr-3 text-right text-[var(--text-secondary)]">{formatPct(c.target.pickRate)} / {formatPct(c.target.banRate)}</td>
+                            <td className="tnum py-2 text-right text-[var(--accent-cyan)]">
+                              {c.pickRateDelta !== null ? `${c.pickRateDelta >= 0 ? "+" : ""}${(c.pickRateDelta * 100).toFixed(1)}pp pick` : "—"}
+                              {c.banRateDelta !== null ? ` · ${c.banRateDelta >= 0 ? "+" : ""}${(c.banRateDelta * 100).toFixed(1)}pp ban` : ""}
+                            </td>
+                          </tr>
+                        ))}
+                        {comparison.changes.length === 0 && (
+                          <tr><td colSpan={4} className="py-4 text-center text-[var(--text-muted)]">No observed champion changes between these patches.</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Panel>
+
               {/* Strategic interpretation */}
               {openInsight && (
                 <Panel title="Strategic interpretation" subtitle="Observed fact separated from interpretation, with alternative responses">
@@ -388,7 +642,7 @@ export function OpponentIntelligence() {
                               <span className="text-[var(--accent-cyan)]"><RoleGlyph size={15} /></span>
                               <span className="text-sm font-semibold text-[var(--text-primary)]">{p.handle}</span>
                             </div>
-                            <span className="font-mono text-[10px] text-[var(--text-muted)]">{total} picks</span>
+                            <span className="font-mono text-[10px] text-[var(--text-muted)]">{total} games</span>
                           </div>
                           <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                             Observed role {p.role}{p.flexRoles.length > 0 ? ` · flex ${p.flexRoles.join("/")}` : ""}
@@ -397,6 +651,7 @@ export function OpponentIntelligence() {
                             {p.champions.slice(0, 6).map((c) => (
                               <span key={c.championId} className="rounded bg-[var(--surface-3)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]">
                                 {c.displayName} <span className="tnum text-[var(--text-muted)]">×{c.picks}</span>
+                                {c.pickRate !== null && <span className="tnum ml-1 text-[var(--accent-cyan)]">{formatPct(c.pickRate)}</span>}
                               </span>
                             ))}
                           </div>
