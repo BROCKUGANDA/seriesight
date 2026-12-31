@@ -32,7 +32,7 @@ Run `node scripts/judge-smoke.mjs https://seriesight.aiazimara.com` for API chec
 | Command Center | `/dashboard` | Fixture-derived metrics with evidence links, priority scouting notes, draft preparation |
 | Opponent Intelligence | `/scouting` | Team directory, tournament/patch/side/game filters, pick/ban frequency with Wilson 95% intervals, engine-detected tendencies, observed-fact vs interpretation briefs, player pools |
 | Macro Atlas | `/macro` | Ten analytical modules (first dragon/herald/baron/turret, early kills, objective sequence, game duration, side-specific patterns, performance over time, explicit **unavailable** economy), configurable interval breakdowns over the full timeline, clickable per-game event timeline |
-| Draft Room | `/draft` | BO1/BO3/BO5, built-in or custom tournament sequences with configurable pick/ban restrictions and reset timing, configurable champion pools, Hard/Soft/Standard Fearless, player+role assignment, explicit save/resume, undo/redo/reset, optimistic-concurrency version stamps, transparent configurable 0-100 recommendation scores with recency weighting |
+| Draft Room | `/draft` | BO1/BO3/BO5, built-in or custom tournament sequences with configurable pick/ban restrictions and reset timing, configurable champion pools, Hard/Soft/Standard Fearless, player+role assignment, explicit save/resume, undo/redo/reset/cancel, optimistic-concurrency version stamps, transparent configurable 0-100 recommendation scores with recency weighting |
 | Series Lab | `/series-lab` | Five-game series board, per-team restriction ledger including bans, next-game preview (reduced-pool opponent tendencies, role pools, recomputed alternatives), counterfactual pick-swap simulator, persisted decision tree, series reset, strategy map |
 | Evidence Ledger | `/evidence` | Every statistic resolves to a deterministic evidence record (provenance, numerator/denominator, CI, limitations) |
 | Data Sources | `/data-sources` | GRID connection panel with the full status catalogue, circuit breaker, static-data adapter status, six-stage import pipeline, labelled fixture dataset |
@@ -79,12 +79,15 @@ bun run test:e2e       # Playwright flagship journeys against the standalone ser
 Production deployments use `prisma/schema.production.prisma` against PostgreSQL 14+; the demo path stays embedded SQLite. Models are identical and enforced by `tests/unit/schema-parity.test.ts`.
 
 ```bash
-bun run docker:db                               # postgres:16 on localhost:55432
-export PROD_DATABASE_URL="postgresql://seriesight:seriesight@localhost:55432/seriesight"   # bash/zsh
-# PowerShell: $env:PROD_DATABASE_URL="postgresql://seriesight:seriesight@localhost:55432/seriesight"
-bun run db:migrate:init:pg                      # first time only: create versioned migrations
-bun run db:migrate:pg                           # every deploy: prisma migrate deploy
+ bun run docker:db                               # postgres:16 on localhost:55432
+ export PROD_DATABASE_URL="postgresql://seriesight:seriesight@localhost:55432/seriesight"   # bash/zsh
+ # PowerShell: $env:PROD_DATABASE_URL="postgresql://seriesight:seriesight@localhost:55432/seriesight"
+ bun run db:generate:pg                          # generate the PostgreSQL Prisma client for a local PG run
+ bun run db:migrate:init:pg                      # first time only: create versioned migrations
+ bun run db:migrate:pg                           # every deploy: prisma migrate deploy
 ```
+
+To run the app itself against a local PostgreSQL instance, use `bun run db:generate:pg`, apply `bun run db:migrate:pg`, and start the app with `PROD_DATABASE_URL` set; regenerate with `bun run db:generate` before returning to the SQLite demo path.
 
 `db:push:pg` remains available for local prototyping only; production must use versioned migrations. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the full runbook (managed databases, secrets, backups, hardening checklist).
 
@@ -126,7 +129,8 @@ GET  /api/macro/teams/:teamId        GET  /api/evidence/:evidenceId
 POST /api/draft/recommendations      POST /api/draft/sessions     GET  /api/draft/sessions/:id
 POST /api/draft/sessions/:id/actions POST /api/draft/sessions/:id/undo   POST /api/draft/sessions/:id/redo
 POST /api/draft/sessions/:id/finalize  POST /api/draft/sessions/:id/next-game
-POST /api/draft/sessions/:id/reset   POST /api/draft/sessions/:id/roles
+POST /api/draft/sessions/:id/reset   POST /api/draft/sessions/:id/cancel
+POST /api/draft/sessions/:id/roles
 GET  /api/draft/sessions/:id/restrictions
 POST /api/series-lab/counterfactual
 GET  /api/workspace                     GET  /api/organizations       POST /api/organizations

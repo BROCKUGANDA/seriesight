@@ -75,6 +75,7 @@ export function SeriesLab() {
   const [tournaments, setTournaments] = useState<{ id: string; title: string }[]>([]);
   const [patches, setPatches] = useState<string[]>([]);
   const [resetOpen, setResetOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [restrictionsState, setRestrictionsState] = useState<{ sessionId: string; payload: RestrictionsPayload } | null>(null);
   const [cf, setCf] = useState<CounterfactualPayload | null>(null);
   const [cfSource, setCfSource] = useState<{ gameNumber: number; remove: string } | null>(null);
@@ -223,6 +224,25 @@ export function SeriesLab() {
     }
   };
 
+  const cancelSeries = async () => {
+    if (!activeSession) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await apiPost<{ session: DraftSession }>(`/api/draft/sessions/${activeSession.id}/cancel`, {
+        expectedStateVersion: activeSession.stateVersion,
+      });
+      setActiveSession(result.session);
+      setCancelOpen(false);
+      pushToast("Series cancelled — board locked. Reset series to start again.", "warn");
+    } catch (e) {
+      setError(e instanceof ApiClientError ? e : new ApiClientError({ code: "INTERNAL_ERROR", message: "Failed to cancel the series.", retryable: true, recovery: "Retry." }));
+      setCancelOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const runCounterfactual = async (gameNumber: number, remove: string) => {
     if (!activeSession) return;
     setBusy(true);
@@ -269,6 +289,14 @@ export function SeriesLab() {
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--text-muted)]">
             <span className="rounded border border-[var(--border-subtle)] px-2 py-1">{session.format} vs {session.opponentTeamId}</span>
             <span className="rounded border border-[var(--border-subtle)] px-2 py-1">{session.mode === "none" ? "standard" : `${session.mode} fearless`}</span>
+            {session.status === "active" && (
+              <button type="button" onClick={() => setCancelOpen(true)} disabled={busy} className="min-h-[36px] rounded border border-[var(--accent-coral)]/50 px-2 py-1 text-[var(--accent-coral)] disabled:opacity-50">
+                Cancel series
+              </button>
+            )}
+            {session.status === "cancelled" && (
+              <span className="rounded border border-[var(--accent-coral)]/50 px-2 py-1 text-[var(--accent-coral)]">cancelled</span>
+            )}
             <button type="button" onClick={() => setResetOpen(true)} disabled={busy} className="min-h-[36px] rounded border border-[var(--accent-coral)]/50 px-2 py-1 text-[var(--accent-coral)] disabled:opacity-50">
               Reset series
             </button>
@@ -332,6 +360,11 @@ export function SeriesLab() {
       {session && (
         <>
           {error && <p role="alert" className="rounded border border-[var(--accent-coral)]/40 bg-[var(--accent-coral)]/10 px-3 py-2 text-xs text-[var(--accent-coral)]">{error.message} — {error.recovery}</p>}
+          {session.status === "cancelled" && (
+            <div role="status" className="rounded-xl border border-[var(--accent-coral)]/40 bg-[var(--accent-coral)]/10 px-4 py-3 text-xs text-[var(--accent-coral)]">
+              This series is cancelled and locked. Finalized games remain available for review; use <strong>Reset series</strong> to return to an empty Game 1.
+            </div>
+          )}
 
           <div className="flex gap-2" role="tablist" aria-label="Series Lab views">
             {(["board", "tree"] as const).map((tab) => (
@@ -707,6 +740,28 @@ export function SeriesLab() {
           </ul>
         </Panel>
       )}
+
+      <AlertDialog open={cancelOpen} onOpenChange={setCancelOpen}>
+        <AlertDialogContent className="border-[var(--border-subtle)] bg-[var(--bg-primary)]">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[var(--text-primary)]">Cancel this series?</AlertDialogTitle>
+            <AlertDialogDescription className="text-[var(--text-secondary)]">
+              The session moves to the cancelled state and the current drafting board is locked. Finalized games stay in the ledger, and further draft actions are rejected until the series is reset.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]">
+              Keep series active
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-[var(--accent-coral)] text-[var(--bg-void)] hover:bg-[var(--accent-coral)]/90"
+              onClick={() => { setCancelOpen(false); void cancelSeries(); }}
+            >
+              Cancel series
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
         <AlertDialogContent className="border-[var(--border-subtle)] bg-[var(--bg-primary)]">

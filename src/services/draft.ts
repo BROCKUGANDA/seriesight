@@ -418,6 +418,7 @@ export async function applyDraftAction(
 export async function undoLast(sessionId: string, expectedStateVersion: number): Promise<ApplyActionResult> {
   const { session } = await loadSession(sessionId);
   guardVersion(session, expectedStateVersion);
+  if (session.status !== "active") throw ERRORS.sessionCompleted();
   const ruleset = rulesetFor(session);
   const game = currentGame(session);
   const opts = engineOptionsFor(session, game, ruleset);
@@ -430,6 +431,7 @@ export async function undoLast(sessionId: string, expectedStateVersion: number):
 export async function redoLast(sessionId: string, expectedStateVersion: number): Promise<ApplyActionResult> {
   const { session } = await loadSession(sessionId);
   guardVersion(session, expectedStateVersion);
+  if (session.status !== "active") throw ERRORS.sessionCompleted();
   const ruleset = rulesetFor(session);
   const game = currentGame(session);
   const opts = engineOptionsFor(session, game, ruleset);
@@ -445,6 +447,7 @@ export async function assignPickRole(
 ): Promise<ApplyActionResult> {
   const { session } = await loadSession(sessionId);
   guardVersion(session, input.expectedStateVersion);
+  if (session.status !== "active") throw ERRORS.sessionCompleted();
   const ruleset = rulesetFor(session);
   const game = currentGame(session);
   const existingPick = (input.side === "BLUE" ? game.blue.picks : game.red.picks)[input.pickIndex];
@@ -463,6 +466,7 @@ export async function assignPickRole(
 export async function finalizeCurrentGame(sessionId: string, expectedStateVersion: number): Promise<{ session: DraftSession; seriesComplete: boolean }> {
   const { session } = await loadSession(sessionId);
   guardVersion(session, expectedStateVersion);
+  if (session.status !== "active") throw ERRORS.sessionCompleted();
   const ruleset = rulesetFor(session);
   const game = currentGame(session);
   const nextGame = finalizeGame(game, ruleset);
@@ -480,6 +484,7 @@ export async function finalizeCurrentGame(sessionId: string, expectedStateVersio
 export async function startNextGame(sessionId: string, expectedStateVersion: number): Promise<ApplyActionResult> {
   const { session } = await loadSession(sessionId);
   guardVersion(session, expectedStateVersion);
+  if (session.status !== "active") throw ERRORS.sessionCompleted();
   const ruleset = rulesetFor(session);
   const maxGames = gamesForFormat(session.format);
   if (session.games.some((g) => g.gameNumber === session.currentGame && g.status !== "finalized")) {
@@ -530,6 +535,7 @@ export async function startNextGame(sessionId: string, expectedStateVersion: num
 export async function resetGame(sessionId: string, expectedStateVersion: number): Promise<ApplyActionResult> {
   const { session } = await loadSession(sessionId);
   guardVersion(session, expectedStateVersion);
+  if (session.status !== "active") throw ERRORS.sessionCompleted();
   const ruleset = rulesetFor(session);
   const game = currentGame(session);
   if (game.status !== "drafting") throw ERRORS.sessionCompleted();
@@ -537,6 +543,31 @@ export async function resetGame(sessionId: string, expectedStateVersion: number)
   const games = session.games.map((g) => (g.gameNumber === game.gameNumber ? fresh : g));
   const saved = await persist({ ...session, games, stateVersion: session.stateVersion + 1, updatedAt: new Date().toISOString() }, session.stateVersion);
   return { session: saved, availability: availabilityForSession(saved), progress: draftProgress(fresh, ruleset) };
+}
+
+/** Cancel an active series. Drafting games become cancelled and further mutations are rejected until reset. */
+export async function cancelSession(sessionId: string, expectedStateVersion: number): Promise<ApplyActionResult> {
+  const { session } = await loadSession(sessionId);
+  guardVersion(session, expectedStateVersion);
+  if (session.status !== "active") throw ERRORS.sessionCompleted();
+  const ruleset = rulesetFor(session);
+  const games = session.games.map((g) =>
+    g.gameNumber === session.currentGame && g.status === "drafting"
+      ? { ...g, status: "cancelled" as const, phase: "CANCELLED" as const }
+      : g,
+  );
+  const saved = await persist(
+    {
+      ...session,
+      games,
+      status: "cancelled",
+      stateVersion: session.stateVersion + 1,
+      updatedAt: new Date().toISOString(),
+    },
+    session.stateVersion,
+  );
+  const game = currentGame(saved);
+  return { session: saved, availability: availabilityForSession(saved), progress: draftProgress(game, ruleset) };
 }
 
 /** Reset the whole series back to an empty Game 1 (explicit recovery path). */

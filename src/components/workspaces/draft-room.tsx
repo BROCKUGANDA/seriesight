@@ -78,6 +78,7 @@ export function DraftRoom() {
   const [recsError, setRecsError] = useState(false);
   const [expandedRec, setExpandedRec] = useState<string | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [relationships, setRelationships] = useState<Relationships | null>(null);
   const [champHistory, setChampHistory] = useState<{
     usage: { picks: number; bans: number; eligibleGames: number; pickRate: { value: number | null }; banRate: { value: number | null }; winRate: { value: number | null } | null; firstRotationPicks: number; bySide: { BLUE: { picks: number; games: number }; RED: { picks: number; games: number } } } | null;
@@ -567,7 +568,8 @@ export function DraftRoom() {
               </button>
               <button type="button" disabled={busy || game.actions.length === 0 || game.status !== "drafting"} onClick={() => mutate((id, v) => apiPost(`/api/draft/sessions/${id}/undo`, { expectedStateVersion: v }))} className="ctrl-btn">Undo</button>
               <button type="button" disabled={busy || game.redoStack.length === 0 || game.status !== "drafting"} onClick={() => mutate((id, v) => apiPost(`/api/draft/sessions/${id}/redo`, { expectedStateVersion: v }))} className="ctrl-btn">Redo</button>
-              <button type="button" disabled={busy || game.status !== "drafting"} onClick={() => setResetConfirmOpen(true)} className="ctrl-btn">Reset</button>
+              <button type="button" disabled={busy || session.status !== "active"} onClick={() => setCancelConfirmOpen(true)} className="ctrl-btn text-[var(--accent-coral)]">Cancel series</button>
+              <button type="button" disabled={busy || session.status !== "active" || game.status !== "drafting"} onClick={() => setResetConfirmOpen(true)} className="ctrl-btn">Reset</button>
               <button
                 type="button"
                 disabled={busy || game.status !== "drafting" || Boolean(finalizeBlocker)}
@@ -607,7 +609,9 @@ export function DraftRoom() {
               <div className={`rounded-xl border px-4 py-3 ${weAct ? "active-trace border-[var(--accent-cyan)]/60 bg-[var(--accent-cyan)]/5" : "border-[var(--border-subtle)] bg-[var(--surface-1)]/70"}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm">
-                    {game.status !== "drafting" ? (
+                    {game.status === "cancelled" || session.status === "cancelled" ? (
+                      <span className="text-[var(--accent-coral)]">Series cancelled — this board is locked. Reset the series in Series Lab to start again.</span>
+                    ) : game.status !== "drafting" ? (
                       <span className="text-[var(--accent-green)]">Draft completed — restrictions recorded.</span>
                     ) : currentTurn ? (
                       <>
@@ -944,6 +948,31 @@ export function DraftRoom() {
           </div>
         </>
       )}
+
+      <AlertDialog open={cancelConfirmOpen} onOpenChange={setCancelConfirmOpen}>
+        <AlertDialogContent className="border-[var(--border-subtle)] bg-[var(--bg-primary)]">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[var(--text-primary)]">Cancel this series?</AlertDialogTitle>
+            <AlertDialogDescription className="text-[var(--text-secondary)]">
+              The active session moves to the cancelled state and its current drafting board is locked. Finalized games and the audit trail remain intact. You can still reset the series explicitly from Series Lab if you want to start again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]">
+              Keep series active
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-[var(--accent-coral)] text-[var(--bg-void)] hover:bg-[var(--accent-coral)]/90"
+              onClick={() => {
+                setCancelConfirmOpen(false);
+                void mutate((id, v) => apiPost(`/api/draft/sessions/${id}/cancel`, { expectedStateVersion: v }), "Series cancelled — board locked.");
+              }}
+            >
+              Cancel series
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Reset confirmation — destructive action requires an explicit decision */}
       <AlertDialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>

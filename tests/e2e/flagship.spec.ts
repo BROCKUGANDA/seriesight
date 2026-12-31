@@ -122,6 +122,18 @@ test("series lab previews the next game and can reset the series", async ({ page
   await expect(page.getByRole("heading", { name: "Series board" })).toBeVisible();
 });
 
+test("draft room cancels a series and locks the board", async ({ page }) => {
+  await enterFixtureDemo(page);
+  await createDraft(page, "BO5", "hard");
+  await page.getByRole("button", { name: "Cancel series" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel series" }).click();
+  await expect(page.getByText(/Series cancelled — this board is locked/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Cancel series" })).toBeDisabled();
+  await page.locator('#primary-navigation a[href="/series-lab"]').first().click();
+  await expect(page.getByRole("heading", { name: "Series Lab" })).toBeVisible();
+  await expect(page.getByText("This series is cancelled and locked.", { exact: false })).toBeVisible();
+});
+
 test("draft room carries Hard Fearless restrictions into Game 2 and Game 3", async ({ page }) => {
   await enterFixtureDemo(page);
   await createDraft(page, "BO5", "hard");

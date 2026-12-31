@@ -15,6 +15,7 @@
     "db:reset": "prisma migrate reset",
     "db:studio": "prisma studio",
     "db:push:pg": "prisma db push --schema prisma/schema.production.prisma --skip-generate",
+    "db:generate:pg": "prisma generate --schema prisma/schema.production.prisma",
     "db:migrate:pg": "prisma migrate deploy --schema prisma/schema.production.prisma",
     "db:migrate:init:pg": "prisma migrate dev --schema prisma/schema.production.prisma --name init",
     "build:prod": "prisma generate --schema prisma/schema.production.prisma && next build && node scripts/postbuild.mjs",

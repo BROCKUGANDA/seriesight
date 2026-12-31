@@ -2,8 +2,9 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { AuthenticatedRequest as NextRequest } from "../helpers/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/domain/errors";
-import { createSession, applyDraftAction, assignPickRole, getSession, resetGame, resetSeries, DEFAULT_POOL } from "@/services/draft";
+import { cancelSession, createSession, applyDraftAction, assignPickRole, getSession, resetGame, resetSeries, DEFAULT_POOL } from "@/services/draft";
 import { POST as actionsPOST } from "@/app/api/draft/sessions/[sessionId]/actions/route";
+import { POST as cancelPOST } from "@/app/api/draft/sessions/[sessionId]/cancel/route";
 import { POST as finalizePOST } from "@/app/api/draft/sessions/[sessionId]/finalize/route";
 import { POST as nextGamePOST } from "@/app/api/draft/sessions/[sessionId]/next-game/route";
 import { POST as redoPOST } from "@/app/api/draft/sessions/[sessionId]/redo/route";
@@ -65,6 +66,7 @@ describe("custom draft ruleset persistence", () => {
 describe("draft mutation API version validation", () => {
   const routes: { name: string; handler: typeof actionsPOST; body: Record<string, unknown> }[] = [
     { name: "actions", handler: actionsPOST, body: { type: "ban", championId: "kalista" } },
+    { name: "cancel", handler: cancelPOST, body: {} },
     { name: "finalize", handler: finalizePOST, body: {} },
     { name: "next-game", handler: nextGamePOST, body: {} },
     { name: "redo", handler: redoPOST, body: {} },
@@ -200,6 +202,26 @@ describe("draft persistence compare-and-swap", () => {
     expect(reset.session.currentGame).toBe(1);
     expect(reset.session.status).toBe("active");
     expect(reset.session.stateVersion).toBe(acted.session.stateVersion + 1);
+  });
+
+  it("cancels an active series, locks its drafting game and reopens only through reset", async () => {
+    const session = await createSession({ opponentTeamId: "NVX", format: "BO5", rulesetId: "std-bo5" });
+    createdSessionIds.push(session.id);
+    const acted = await applyDraftAction(session.id, { type: "ban", championId: "kalista", expectedStateVersion: 1 });
+    const cancelled = await cancelSession(session.id, acted.session.stateVersion);
+    expect(cancelled.session.status).toBe("cancelled");
+    expect(cancelled.session.games[0].status).toBe("cancelled");
+    expect(cancelled.session.games[0].phase).toBe("CANCELLED");
+    expect(cancelled.session.stateVersion).toBe(acted.session.stateVersion + 1);
+
+    await expect(applyDraftAction(session.id, { type: "ban", championId: "azir", expectedStateVersion: cancelled.session.stateVersion }))
+      .rejects.toMatchObject({ code: "DRAFT_SESSION_COMPLETED" });
+    await expect(cancelSession(session.id, cancelled.session.stateVersion)).rejects.toMatchObject({ code: "DRAFT_SESSION_COMPLETED" });
+
+    const reset = await resetSeries(session.id, cancelled.session.stateVersion);
+    expect(reset.session.status).toBe("active");
+    expect(reset.session.games[0].status).toBe("drafting");
+    expect(reset.session.games[0].actions).toHaveLength(0);
   });
 
   it("rolls back an audit row when the session update fails", async () => {

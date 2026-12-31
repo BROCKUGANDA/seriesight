@@ -58,6 +58,7 @@ Status mapping: `VALIDATION_ERROR`→400, `NOT_FOUND`→404, `DRAFT_*` conflicts
 | POST | `/api/draft/sessions/:sessionId/redo` | `{ expectedStateVersion? }` — re-applies it (rejects if it no longer matches the sequence) |
 | POST | `/api/draft/sessions/:id/finalize` | requires the full sequence + role on every pick → `COMPLETED`; propagates Fearless to later games |
 | POST | `/api/draft/sessions/:id/next-game` | opens the next game with sides swapped and restrictions inherited |
+| POST | `/api/draft/sessions/:id/cancel` | `{ expectedStateVersion }` — moves an active session to `cancelled`, marks the drafting game cancelled/`CANCELLED`; reset series is the recovery path |
 | POST | `/api/draft/sessions/:id/reset` | `{ expectedStateVersion, scope?: "game"\|"series" }` — reset current game or whole series |
 | POST | `/api/draft/sessions/:id/roles` | `{ side, pickIndex, role, playerId?, expectedStateVersion? }` — does not consume a draft turn |
 | GET | `/api/draft/sessions/:id/restrictions` | per-game restriction ledger (picks + bans per team) and `nextGamePreview` (reduced-pool tendencies, role pools, recomputed picks/bans/alternatives) |

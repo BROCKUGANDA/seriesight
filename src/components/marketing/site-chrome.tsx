@@ -87,7 +87,7 @@ export function SiteHeader() {
         <div className="ml-auto flex items-center gap-2">
           <Link
             href={signedIn ? "/dashboard" : "/signin"}
-            className="signal-gradient min-h-[40px] rounded-lg px-4 text-[13px] font-semibold text-[var(--bg-void)] transition-opacity hover:opacity-90"
+            className="signal-gradient inline-flex min-h-[40px] items-center justify-center rounded-lg px-4 text-[13px] leading-none font-semibold text-[var(--bg-void)] transition-opacity hover:opacity-90"
           >
             {signedIn ? `Open ${user?.name ?? "workspace"}` : "Explore demo"}
           </Link>
