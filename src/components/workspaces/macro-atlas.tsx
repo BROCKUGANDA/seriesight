@@ -23,6 +23,32 @@ interface MacroModule {
   gameIds: string[];
   patchDistribution: Record<string, number>;
 }
+interface MacroAggregateTeam {
+  teamId: string;
+  kills: number | null;
+  structuresDestroyed: number | null;
+  netWorth: number | null;
+  firstKill: boolean | null;
+  dragons: number;
+  heralds: number;
+  barons: number;
+  turrets: number;
+  firstDragon: boolean;
+  firstHerald: boolean;
+  firstBaron: boolean;
+  firstTurret: boolean;
+}
+interface MacroAggregateGame {
+  gameId: string;
+  gameNumber: number;
+  seriesId: string;
+  patch: string;
+  durationSec: number | null;
+  blueTeamId: string;
+  redTeamId: string;
+  winnerTeamId: string | null;
+  teams: MacroAggregateTeam[];
+}
 interface MacroAnalysis {
   teamId: string;
   provider: "fixture" | "grid";
@@ -34,6 +60,8 @@ interface MacroAnalysis {
   modules: MacroModule[];
   intervals: { label: string; dragons: number; heralds: number; barons: number; turrets: number; kills: number; gamesContributing: number }[];
   sequences?: { pattern: string[]; occurrences: number; gameIds: string[] }[];
+  timelineMode?: "timed" | "aggregate" | "none";
+  aggregateTimeline?: MacroAggregateGame[];
   timeline: { gameId: string; gameNumber: number; seriesId: string; patch: string; durationSec: number; blueTeamId: string; redTeamId: string; events: { id: string; type: string; timestampSec: number; teamId: string | null; value?: number }[] }[];
   scope: { tournamentId: string | null; patch: string | null; side: string; fromDate: string | null; toDate: string | null; gameNumber: number | null };
 }
@@ -137,6 +165,9 @@ export function MacroAtlas() {
       return { label: b.label, ...agg, gamesContributing: perGame.size };
     });
   }, [analysis, intervalMin, teamId]);
+
+  const aggregateMode = analysis?.timelineMode === "aggregate" && (analysis.aggregateTimeline?.length ?? 0) > 0;
+  const timedMode = analysis?.timelineMode === "timed" && analysis.timeline.some((game) => game.events.length > 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -280,6 +311,60 @@ export function MacroAtlas() {
           </div>
 
           {/* Interval breakdown (configurable) */}
+          {aggregateMode ? (
+            <Panel
+              title="Objective breakdown by game"
+              subtitle="Per-game aggregate objectives from the GRID snapshot — time-window buckets require event timestamps the provider does not supply"
+            >
+              <div className="scroll-x overflow-x-auto" role="region" aria-label="Objective breakdown by game, scrollable horizontally" tabIndex={0}>
+                <table className="w-full min-w-[720px] text-left text-xs">
+                  <thead className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    <tr>
+                      <th className="pb-2 pr-4 font-medium">Game</th>
+                      <th className="pb-2 pr-4 font-medium">Team</th>
+                      <th className="pb-2 pr-4 text-right font-medium">Kills</th>
+                      <th className="pb-2 pr-4 text-right font-medium">Gold</th>
+                      <th className="pb-2 pr-4 text-right font-medium">Dragons</th>
+                      <th className="pb-2 pr-4 text-right font-medium">Heralds</th>
+                      <th className="pb-2 pr-4 text-right font-medium">Barons</th>
+                      <th className="pb-2 pr-4 text-right font-medium">Turrets</th>
+                      <th className="pb-2 text-right font-medium">First objectives</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)] font-mono">
+                    {(analysis.aggregateTimeline ?? []).flatMap((game) =>
+                      game.teams.map((team) => {
+                        const firsts = [
+                          team.firstDragon ? "Drake" : null,
+                          team.firstHerald ? "Herald" : null,
+                          team.firstBaron ? "Baron" : null,
+                          team.firstTurret ? "Turret" : null,
+                        ].filter(Boolean).join(" · ") || "—";
+                        return (
+                          <tr key={`${game.gameId}:${team.teamId}`}>
+                            <td className="py-2 pr-4 text-[var(--text-primary)]">G{game.gameNumber} · {game.patch !== "unknown" ? game.patch : "—"} · {game.durationSec !== null ? `${Math.round(game.durationSec / 60)}m` : "—"}</td>
+                            <td className="py-2 pr-4 text-[var(--text-secondary)]">
+                              {team.teamId} <span className="text-[var(--text-muted)]">{team.teamId === game.blueTeamId ? "blue" : "red"}{team.teamId === game.winnerTeamId ? " · win" : ""}</span>
+                            </td>
+                            <td className="tnum py-2 pr-4 text-right text-[var(--accent-coral)]">{team.kills ?? "—"}</td>
+                            <td className="tnum py-2 pr-4 text-right text-[var(--text-secondary)]">{team.netWorth !== null ? team.netWorth.toLocaleString() : "—"}</td>
+                            <td className="tnum py-2 pr-4 text-right text-[var(--accent-green)]">{team.dragons}</td>
+                            <td className="tnum py-2 pr-4 text-right text-[var(--accent-violet)]">{team.heralds}</td>
+                            <td className="tnum py-2 pr-4 text-right text-[var(--accent-amber)]">{team.barons}</td>
+                            <td className="tnum py-2 pr-4 text-right text-[var(--accent-cyan)]">{team.turrets}</td>
+                            <td className="py-2 text-right text-[10px] text-[var(--text-muted)]">{firsts}</td>
+                          </tr>
+                        );
+                      }),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+                First-objective flags come from GRID <code className="font-mono">completedFirst</code>. Older series without that field show counts without first flags; no timestamps were invented.
+              </p>
+            </Panel>
+          ) : (
           <Panel
             title="Interval breakdown"
             subtitle="Configurable boundaries; calculations respect actual game timestamps"
@@ -328,6 +413,7 @@ export function MacroAtlas() {
               </table>
             </div>
           </Panel>
+          )}
 
           {/* Strategic sequences */}
           <Panel
@@ -367,8 +453,69 @@ export function MacroAtlas() {
           </Panel>
 
           {/* Macro timeline */}
-          <Panel title="Macro timeline" subtitle="Recorded objective events per game. Click any glyph for the detail panel.">
-            {analysis.timeline.length === 0 ? (
+          <Panel
+            title="Macro timeline"
+            subtitle={aggregateMode
+              ? "Provider aggregate objective snapshot per game — first-objective flags and counts, without fabricated timestamps"
+              : "Recorded objective events per game. Click any glyph for the detail panel."}
+          >
+            {aggregateMode ? (
+              <div className="flex flex-col gap-3">
+                {(analysis.aggregateTimeline ?? []).map((g) => (
+                  <div key={g.gameId} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/40 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-mono text-[11px] text-[var(--text-secondary)]">
+                        Game {g.gameNumber} · {g.patch !== "unknown" ? `patch ${g.patch}` : "patch unknown"} · {g.durationSec !== null ? `${Math.round(g.durationSec / 60)} min` : "duration unknown"}
+                      </p>
+                      <p className="font-mono text-[10px] text-[var(--text-muted)]">
+                        {g.blueTeamId} (blue) vs {g.redTeamId} (red)
+                      </p>
+                    </div>
+                    <div className="mt-2 grid gap-2 md:grid-cols-2">
+                      {g.teams.map((team) => {
+                        const chips = [
+                          { label: "Dragons", value: team.dragons, first: team.firstDragon, color: "var(--accent-green)", glyph: <DragonGlyph size={12} /> },
+                          { label: "Heralds", value: team.heralds, first: team.firstHerald, color: "var(--accent-violet)", glyph: <HeraldGlyph size={12} /> },
+                          { label: "Barons", value: team.barons, first: team.firstBaron, color: "var(--accent-amber)", glyph: <BaronGlyph size={12} /> },
+                          { label: "Turrets", value: team.turrets, first: team.firstTurret, color: "var(--accent-cyan)", glyph: <ObjectiveGlyph size={12} /> },
+                        ];
+                        return (
+                          <div key={team.teamId} className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-1)]/60 px-3 py-2">
+                            <p className="text-[11px] font-medium text-[var(--text-primary)]">
+                              {team.teamId}{" "}
+                              <span className="font-normal text-[var(--text-muted)]">
+                                {team.teamId === g.blueTeamId ? "blue" : "red"}{team.teamId === g.winnerTeamId ? " · winner" : ""}
+                              </span>
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {chips.map((chip) => (
+                                <span
+                                  key={chip.label}
+                                  title={`${chip.label}: ${chip.value}${chip.first ? " — first in game" : ""}`}
+                                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] ${chip.first ? "border-current" : "border-[var(--border-subtle)]"}`}
+                                  style={{ color: chip.value > 0 || chip.first ? chip.color : "var(--text-disabled)" }}
+                                >
+                                  {chip.glyph}{chip.label} {chip.value}{chip.first ? " · 1st" : ""}
+                                </span>
+                              ))}
+                            </div>
+                            <p className="tnum mt-1.5 font-mono text-[10px] text-[var(--text-muted)]">
+                              Kills {team.kills ?? "—"} · Gold {team.netWorth !== null ? team.netWorth.toLocaleString() : "—"} · Structures {team.structuresDestroyed ?? "—"}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : !timedMode ? (
+              <EmptyState
+                title="No timed macro events"
+                message="No games with timestamped objective events match the current filters."
+                action={<button type="button" onClick={() => setFilters({ side: "both" })} className="min-h-[44px] rounded-md border border-[var(--border-active)] px-3 text-xs font-medium text-[var(--text-primary)]">Clear filters</button>}
+              />
+            ) : analysis.timeline.length === 0 ? (
               <EmptyState
                 title="No macro events"
                 message="No games with objective coverage match the current filters."

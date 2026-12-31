@@ -23,6 +23,34 @@ export interface MacroModule {
   patchDistribution: Record<string, number>;
 }
 
+export interface MacroAggregateTeam {
+  teamId: string;
+  kills: number | null;
+  structuresDestroyed: number | null;
+  netWorth: number | null;
+  firstKill: boolean | null;
+  dragons: number;
+  heralds: number;
+  barons: number;
+  turrets: number;
+  firstDragon: boolean;
+  firstHerald: boolean;
+  firstBaron: boolean;
+  firstTurret: boolean;
+}
+
+export interface MacroAggregateGame {
+  gameId: string;
+  gameNumber: number;
+  seriesId: string;
+  patch: string;
+  durationSec: number | null;
+  blueTeamId: string;
+  redTeamId: string;
+  winnerTeamId: string | null;
+  teams: MacroAggregateTeam[];
+}
+
 export interface MacroAnalysis {
   provider: "fixture" | "grid";
   label: string;
@@ -34,6 +62,9 @@ export interface MacroAnalysis {
   modules: MacroModule[];
   intervals: { label: string; dragons: number; heralds: number; barons: number; turrets: number; kills: number; gamesContributing: number }[];
   sequences: SequenceMatch[];
+  /** "timed" uses event timestamps; "aggregate" uses GRID provider objective totals without fabricated times. */
+  timelineMode: "timed" | "aggregate" | "none";
+  aggregateTimeline: MacroAggregateGame[];
   timeline: {
     gameId: string;
     gameNumber: number;
@@ -69,6 +100,41 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
   const patchDist = ctx.summary.patchDistribution;
   const excluded = ctx.draftGames.filter((g) => !g.coverage.objectives).map((g) => g.id);
   const timeline = toTimeline(games);
+  const aggregateTimeline: MacroAggregateGame[] = games
+    .filter((g) => g.macro && g.macro.teams.length > 0)
+    .map((g) => ({
+      gameId: g.id,
+      gameNumber: g.gameNumber,
+      seriesId: g.seriesId,
+      patch: g.patch,
+      durationSec: g.durationSec,
+      blueTeamId: g.blueTeamId,
+      redTeamId: g.redTeamId,
+      winnerTeamId: g.winnerTeamId,
+      teams: (g.macro?.teams ?? []).map((team) => {
+        const counts = team.objectiveCounts;
+        const dragons = counts.slayDragon ?? Object.entries(counts)
+          .filter(([key]) => /Drake$/i.test(key) && key !== "slayDragon")
+          .reduce((sum, [, value]) => sum + value, 0);
+        return {
+          teamId: team.teamId,
+          kills: team.kills,
+          structuresDestroyed: team.structuresDestroyed,
+          netWorth: team.netWorth,
+          firstKill: team.firstKill,
+          dragons,
+          heralds: counts.slayRiftHerald ?? 0,
+          barons: counts.slayBaron ?? 0,
+          turrets: counts.destroyTower ?? team.structuresDestroyed ?? 0,
+          firstDragon: team.firstObjectives.includes("slayDragon"),
+          firstHerald: team.firstObjectives.includes("slayRiftHerald"),
+          firstBaron: team.firstObjectives.includes("slayBaron"),
+          firstTurret: team.firstObjectives.includes("destroyTower"),
+        };
+      }),
+    }));
+  const hasTimedEvents = timeline.some((game) => game.events.length > 0);
+  const timelineMode: MacroAnalysis["timelineMode"] = hasTimedEvents ? "timed" : aggregateTimeline.length > 0 ? "aggregate" : "none";
   const teamEvents = timeline.flatMap((game) =>
     game.events
       .filter((event) => event.teamId === teamId)
@@ -76,7 +142,6 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
   );
   const sequences = topSequences(teamEvents, STANDARD_PATTERNS, 2);
   const objectiveGames = games.filter((g) => g.coverage.objectives);
-  const hasTimedEvents = games.some((g) => g.events.length > 0);
   const sequenceGameIds = new Set(sequences.flatMap((sequence) => sequence.gameIds));
   const sequenceStat = rateStat({
     definition: "repeated_objective_sequence_rate (objective-covered games matching at least one documented sequence, min 2 occurrences)",
@@ -227,6 +292,8 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
     modules,
     intervals: m.intervals,
     sequences,
+    timelineMode,
+    aggregateTimeline,
     timeline,
     scope: {
       tournamentId: filters.tournamentId ?? null,
