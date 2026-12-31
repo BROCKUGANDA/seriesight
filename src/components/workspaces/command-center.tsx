@@ -134,7 +134,7 @@ export function CommandCenter() {
                   {data.upcoming[0].opponent} · {data.upcoming[0].tournament} · {data.upcoming[0].date} ({data.upcoming[0].format}, {data.upcoming[0].fearless})
                 </span>
               ) : (
-                data ? "no scheduled series — start a practice draft below" : "loading fixture schedule…"
+                data ? "no scheduled series — start a practice draft below" : "loading schedule…"
               )}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
@@ -155,11 +155,11 @@ export function CommandCenter() {
       <section aria-label="Intelligence overview" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {data ? (
           <>
-            <StatTile label="Series processed" value={data.dataset.seriesCount} detail="completed fixture series" evidenceId={data.dataset.evidenceIds.seriesCount} />
+            <StatTile label="Series processed" value={data.dataset.seriesCount} detail={data.dataset.provider === "grid" ? "completed GRID series" : "completed fixture series"} evidenceId={data.dataset.evidenceIds.seriesCount} />
             <StatTile label="Games analyzed" value={data.dataset.gameCount} detail="with draft + result coverage" tone="accent" evidenceId={data.dataset.evidenceIds.gameCount} />
-            <StatTile label="Opponents available" value={data.dataset.opponents} detail="fixture roster profiles" tone="violet" evidenceId={data.dataset.evidenceIds.opponents} />
+            <StatTile label="Opponents available" value={data.dataset.opponents} detail={data.dataset.provider === "grid" ? "GRID team profiles" : "fixture roster profiles"} tone="violet" evidenceId={data.dataset.evidenceIds.opponents} />
             <StatTile label="Champion coverage" value={data.dataset.championCoverage} detail="distinct champions picked" evidenceId={data.dataset.evidenceIds.championCoverage} />
-            <StatTile label="Dataset freshness" value={data.dataset.freshness ?? "unavailable"} detail="latest covered fixture game" evidenceId={data.dataset.evidenceIds.freshness} />
+            <StatTile label="Dataset freshness" value={data.dataset.freshness ?? "unavailable"} detail={data.dataset.provider === "grid" ? "latest covered GRID game" : "latest covered fixture game"} evidenceId={data.dataset.evidenceIds.freshness} />
           </>
         ) : (
           <DashboardCardSkeleton />
@@ -201,7 +201,7 @@ export function CommandCenter() {
                 ))}
               </div>
             ) : (
-              <EmptyState title="No priority findings" message="There are no qualifying fixture tendencies yet. Open scouting to inspect available opponent profiles." action={<button type="button" onClick={() => navigate("scouting")} className="min-h-[44px] rounded-md border border-[var(--border-active)] px-3 text-xs font-medium">Open scouting</button>} />
+              <EmptyState title="No priority findings" message="There are no qualifying tendencies in the selected dataset yet. Open scouting to inspect available opponent profiles." action={<button type="button" onClick={() => navigate("scouting")} className="min-h-[44px] rounded-md border border-[var(--border-active)] px-3 text-xs font-medium">Open scouting</button>} />
             )
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
