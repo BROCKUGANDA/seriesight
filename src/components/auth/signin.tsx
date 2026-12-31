@@ -8,6 +8,7 @@ import { useState, type FormEvent } from "react";
 import { useAuthStore } from "@/store/auth";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
 import { SeriesCore, SeriesightWordmark } from "@/components/brand/logo";
+import { ThemeToggle } from "@/components/providers/theme-toggle";
 import { NewYearBurst } from "@/components/fx/newyear-burst";
 import { Tilt3D, Magnetic } from "@/components/fx/motion";
 import { useAppRoute } from "@/hooks/use-app-route";
@@ -95,6 +96,9 @@ export function SignInScreen() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
+      <div className="absolute right-4 top-4 z-20">
+        <ThemeToggle compact />
+      </div>
       {/* Editorial backdrop and restrained brand mark */}
       <div aria-hidden="true" className="grid-floor pointer-events-none absolute inset-0" />
       <NewYearBurst className="pointer-events-none absolute left-1/2 top-1/2 h-[760px] w-[760px] -translate-x-1/2 -translate-y-1/2 opacity-30" />
