@@ -77,7 +77,7 @@ export function OpponentIntelligence() {
   const [tournaments, setTournaments] = useState<TournamentRow[] | null>(null);
   const [series, setSeries] = useState<Series[] | null>(null);
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState("NVX");
+  const [selected, setSelected] = useState("");
   const [filters, setFilters] = useState<ScoutingFiltersLike>({ side: "both" });
   const [profile, setProfile] = useState<Profile | null>(null);
   const [trends, setTrends] = useState<Trends | null>(null);
@@ -106,6 +106,7 @@ export function OpponentIntelligence() {
   }, []);
 
   const loadProfile = useCallback(() => {
+    if (!selected) return;
     const params = new URLSearchParams();
     if (filters.tournamentId) params.set("tournamentId", filters.tournamentId);
     if (filters.patch) params.set("patch", filters.patch);

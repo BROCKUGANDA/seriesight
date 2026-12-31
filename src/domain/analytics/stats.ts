@@ -93,8 +93,9 @@ export function mean(values: number[]): number | null {
 }
 
 export function formatPct(value: number | null, digits = 0): string {
-  if (value === null || Number.isNaN(value)) return "—";
-  return `${(value * 100).toFixed(digits)}%`;
+  if (value === null || Number.isNaN(value) || !Number.isFinite(value)) return "—";
+  const rounded = Number((value * 100).toFixed(digits));
+  return `${Object.is(rounded, -0) ? 0 : rounded}%`;
 }
 
 /** Clamps to 0..100 and rounds. */
