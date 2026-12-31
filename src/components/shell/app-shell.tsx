@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Global application shell: left nav 272px on desktop (≥lg), a
+ * Global application shell: left nav 248px on desktop (≥lg), a
  * bottom tab bar with safe-area insets on phones/tablets (<lg), top command
  * bar 64px, flexible content. Selected nav state is visible via colour +
  * glyph + underline (never colour alone). Every control carries a label.
@@ -43,6 +43,7 @@ import {
 import { subscribeToMediaQuery } from "@/lib/media-query";
 import { DataSourceNotice } from "@/components/common/data-source-notice";
 import { GlobalEvidenceDrawer } from "@/components/common/evidence-drawer";
+import { NetworkStatus, AccessDeniedNotice } from "@/components/shell/network-status";
 import {
   CommandDialog,
   CommandEmpty,
@@ -224,6 +225,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
+      <NetworkStatus />
+      <AccessDeniedNotice />
 
       {/* Backdrop for the drawer nav (mobile + tablet) */}
       {navOpen && (
@@ -253,7 +256,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         ref={navRef}
         id="primary-navigation"
-        className={`nav-drawer shell-glass fixed inset-y-0 left-0 z-50 flex w-[272px] max-w-[86vw] flex-col border-r border-[var(--border-subtle)] transition-transform lg:z-40 lg:translate-x-0 ${
+        className={`nav-drawer shell-glass fixed inset-y-0 left-0 z-50 flex w-[248px] max-w-[86vw] flex-col border-r border-[var(--border-subtle)] transition-transform lg:z-40 lg:translate-x-0 ${
           navOpen ? "translate-x-0" : "-translate-x-full"
         }`}
         aria-label="Primary navigation"
@@ -332,7 +335,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Main column */}
-      <div className="flex min-h-screen w-full flex-col lg:pl-[272px]">
+      <div className="flex min-h-screen w-full flex-col lg:pl-[248px]">
         {/* Command bar */}
         <header className="shell-glass sticky top-0 z-30 flex h-16 items-center gap-2 px-3 sm:px-4 lg:px-6">
           <div aria-hidden="true" className="game-divider absolute inset-x-0 bottom-0 h-px" />

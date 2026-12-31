@@ -6,7 +6,7 @@
  *   BAN1: B R B R B R (6) · PICK1: B R R B (4) · BAN2: R B R B (4) · PICK2: B R R B B R (6)
  * = 10 bans + 10 picks = 20 ordered slots per game.
  */
-import type { DraftActionType, DraftPhase, DraftRuleset, DraftRulesetAction, FearlessMode, RestrictionScope, SeriesFormat, Side } from "@/domain/types";
+import type { DraftActionType, DraftPhase, DraftRuleset, DraftRulesetAction, FearlessMode, RestrictionsReset, RestrictionScope, SeriesFormat, Side } from "@/domain/types";
 import { ERRORS } from "@/domain/errors";
 
 type Slot = { type: "ban" | "pick"; side: "BLUE" | "RED"; phase: DraftPhase };
@@ -62,6 +62,7 @@ export function buildRuleset(
     restrictionsScope: scope,
     restrictPicks: true,
     restrictBans: false,
+    restrictionsReset: mode === "none" ? "per_game" : "per_series",
     actionSequence: sequence,
   };
 }
@@ -87,6 +88,7 @@ export interface CustomRulesetInput {
   sequence: DraftRulesetAction[];
   restrictPicks?: boolean;
   restrictBans?: boolean;
+  restrictionsReset?: RestrictionsReset;
 }
 
 export function validateActionSequence(sequence: DraftRulesetAction[]): DraftRulesetAction[] {
@@ -99,10 +101,30 @@ export function validateActionSequence(sequence: DraftRulesetAction[]): DraftRul
       throw ERRORS.validation("Action sequence orders must be unique and sequential.");
     }
   }
+  const phaseRank: Record<DraftPhase, number> = {
+    CONFIGURATION: 0,
+    BAN_PHASE_1: 1,
+    PICK_PHASE_1: 2,
+    BAN_PHASE_2: 3,
+    PICK_PHASE_2: 4,
+    FINALIZATION: 5,
+    COMPLETED: 6,
+    INVALID: 7,
+    CANCELLED: 8,
+  };
+  let lastPhase = -1;
   return sequence.map((slot, index) => {
     if (!CUSTOM_ACTION_TYPES.includes(slot.type)) throw ERRORS.validation(`Action ${index + 1} has an unsupported type.`);
     if (!CUSTOM_SIDES.includes(slot.side)) throw ERRORS.validation(`Action ${index + 1} has an unsupported side.`);
     if (!CUSTOM_ACTION_PHASES.includes(slot.phase)) throw ERRORS.validation(`Action ${index + 1} has an unsupported phase.`);
+    const expectedPhasePrefix = slot.type === "ban" ? "BAN" : "PICK";
+    if (!slot.phase.startsWith(expectedPhasePrefix)) {
+      throw ERRORS.validation(`Action ${index + 1} is a ${slot.type} but declares phase ${slot.phase}.`);
+    }
+    if (phaseRank[slot.phase] < lastPhase) {
+      throw ERRORS.validation(`Action ${index + 1} moves the draft phase backwards (${slot.phase}).`);
+    }
+    lastPhase = phaseRank[slot.phase];
     return { order: index + 1, type: slot.type, side: slot.side, phase: slot.phase };
   });
 }
@@ -123,6 +145,7 @@ export function buildCustomRuleset(input: CustomRulesetInput): DraftRuleset {
     restrictionsScope: input.scope,
     restrictPicks: input.restrictPicks ?? true,
     restrictBans: input.restrictBans ?? false,
+    restrictionsReset: input.restrictionsReset ?? (input.mode === "none" ? "per_game" : "per_series"),
     actionSequence,
   };
 }

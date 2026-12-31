@@ -39,12 +39,12 @@ This page maps each judging criterion to something you can actually open, run or
 
 **Question asked:** a complete, coherent product experience, not a proof of concept?
 
-- A single hash-routed shell (`src/components/shell/app-shell.tsx`) with 13 destinations grouped as Prepare / Compete / Develop / Operate, plus a `⌘K` command palette and mobile tab bar.
+- A single App Router workspace shell (`src/components/shell/app-shell.tsx`) with persistent routes grouped as Prepare / Compete / Review / Operate, plus a `⌘K` command palette and mobile tab bar.
 - The eight primary workspaces are described in the [README table](../README.md#what-is-implemented); the shell also exposes Playbook, Player Hub, VOD Review, Practice Planner, Integration Hub and pricing as secondary surfaces.
-- Original SVG identity and token system documented in [ARCHITECTURE.md](ARCHITECTURE.md#9-design-system); state is always communicated by label + glyph + colour, and `prefers-reduced-motion` collapses animation.
-- Loading, empty, partial-data and recovery states are first-class. Two fixture games intentionally lack objective coverage and two lack player attribution so "unavailable" is designed, not hidden: [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
+- Original SVG identity, dark New Year arena token system and JetBrains Mono typography documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md); state is always communicated by label + glyph + colour, and `prefers-reduced-motion` collapses animation.
+- Loading, empty, partial-data and recovery states are first-class, including dedicated skeletons, component error boundary, offline/503/access-denied/data-source-disconnected pages. Two fixture games intentionally lack objective coverage and two lack player attribution so "unavailable" is designed, not hidden: [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
 
-**Honest boundary:** Playbook, Player Hub, VOD Review and Practice Planner are interactive but memory-only in the demo; they reset on account change. Only draft workspaces persist.
+**Honest boundary:** Playbook, Player Hub, VOD Review, Practice Planner, reports and scenarios persist per workspace through Prisma; fixture demo workspaces are isolated and clean up on account changes. GRID history persists only when a licensed coach imports it.
 
 ## 3. Potential Impact
 

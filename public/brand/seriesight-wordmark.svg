@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 72" fill="none">
+  <rect width="420" height="72" rx="12" fill="#040812"/>
+  <circle cx="42" cy="36" r="22" stroke="#3E74B8" stroke-width="1.8"/>
+  <rect x="27" y="28" width="3.2" height="16" rx="1.6" fill="#45E6FF"/>
+  <rect x="33" y="23" width="3.2" height="26" rx="1.6" fill="#FFD166"/>
+  <rect x="39" y="25" width="3.2" height="22" rx="1.6" fill="#F4F8FF"/>
+  <rect x="45" y="23" width="3.2" height="26" rx="1.6" fill="#2F6BFF"/>
+  <rect x="51" y="28" width="3.2" height="16" rx="1.6" fill="#A77BFF"/>
+  <text x="84" y="43" font-family="JetBrains Mono, ui-monospace, monospace" font-size="24" font-weight="800" letter-spacing="3" fill="#45E6FF">Seriesight</text>
+  <text x="84" y="58" font-family="JetBrains Mono, ui-monospace, monospace" font-size="9" letter-spacing="2.4" fill="#728EB8">THE SERIES, IN FOCUS</text>
+</svg>

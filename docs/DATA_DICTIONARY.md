@@ -7,6 +7,7 @@ Provenance rules that govern every displayed number:
 3. When a metric's inputs are missing, the UI renders an explicit **Unavailable** state. Nothing is estimated.
 4. All fixture-derived numbers carry fixture provenance and never appear inside an official-data view.
 5. Confidence labels derive from sample size **and** interval width — never from how impressive a value looks.
+6. Recommendation historical-usage and ban-priority components apply configurable exponential recency weighting (`weight = exp(-ln2 × ageDays / halfLifeDays)`, default half-life 60 days; override with `recencyHalfLifeDays`). Raw observed rates in scouting, evidence records and rate tables remain unweighted frequencies with explicit denominators; breakdowns state the recency half-life and weighted percentage.
 
 ## Metric definitions
 

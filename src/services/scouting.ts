@@ -11,6 +11,12 @@ export function listTeams(): (Team & { isOurTeam: boolean })[] {
   return datasetTeams().map((t) => ({ ...t, isOurTeam: t.id === OUR_TEAM_ID }));
 }
 
+export interface ScoutingBriefing {
+  mostImportant: Insight[];
+  alternativeResponses: string[];
+  insufficientEvidence: string[];
+}
+
 export interface OpponentProfile {
   provider: "fixture" | "grid";
   label: string;
@@ -20,6 +26,7 @@ export interface OpponentProfile {
   summary: OpponentSummary;
   usage: ReturnType<ScoutingContext["usageList"]>;
   insights: Insight[];
+  briefing: ScoutingBriefing;
   players: ReturnType<ScoutingContext["playerPools"]>;
   sideSplit: { BLUE: number; RED: number };
   evidenceCount: number;
@@ -36,17 +43,61 @@ export async function getOpponentProfile(teamId: string, filters: ScoutingFilter
     if (rec) rec.insightId = insight.id;
   }
   registerLedgerRecords(ctx.ledger);
+  const summary = ctx.summary;
+  const usage = ctx.usageList(2);
+  const rank = { high: 3, moderate: 2, low: 1 } as const;
+  const mostImportant = [...insights]
+    .sort((a, b) => rank[b.metric.strength] - rank[a.metric.strength] || b.metric.sampleSize - a.metric.sampleSize)
+    .slice(0, 3);
+  const alternativeResponses: string[] = [];
+  for (const item of usage.slice(0, 4)) {
+    if ((item.pickRate.value ?? 0) >= 0.35) {
+      alternativeResponses.push(
+        `Deny ${item.displayName} in an early ban or secure it in the first rotation — picked in ${item.picks}/${item.eligibleGames} eligible games.`,
+      );
+    } else if (item.bans >= 3 && (item.pickRate.value ?? 0) < 0.25) {
+      alternativeResponses.push(
+        `Leave ${item.displayName} open and spend the ban elsewhere — banned ${item.bans} times but picked in only ${item.picks}/${item.eligibleGames} games.`,
+      );
+    }
+    if (item.firstRotationPicks >= Math.max(1, Math.ceil(item.picks / 2))) {
+      alternativeResponses.push(`${item.displayName} is regularly taken inside the first rotation (${item.firstRotationPicks} first-rotation picks).`);
+    }
+  }
+  if (alternativeResponses.length === 0 && usage[0]) {
+    alternativeResponses.push(`Monitor ${usage[0].displayName}, the highest-activity champion in this filter, with ${usage[0].eligibleGames} eligible games of sample.`);
+  }
+  const insufficientEvidence: string[] = [];
+  if (summary.gamesAnalyzed === 0) insufficientEvidence.push("No games match the active filters; widen the tournament, patch or date range.");
+  if (summary.coverage.players < summary.gamesAnalyzed) {
+    insufficientEvidence.push(`Player attribution is missing in ${summary.gamesAnalyzed - summary.coverage.players} of ${summary.gamesAnalyzed} filtered games.`);
+  }
+  if (summary.coverage.objectives < summary.gamesAnalyzed) {
+    insufficientEvidence.push(`Objective event coverage is missing in ${summary.gamesAnalyzed - summary.coverage.objectives} of ${summary.gamesAnalyzed} filtered games.`);
+  }
+  if (summary.coverage.draft < summary.gamesAnalyzed) {
+    insufficientEvidence.push(`Draft pick/ban data is missing in ${summary.gamesAnalyzed - summary.coverage.draft} of ${summary.gamesAnalyzed} filtered games.`);
+  }
+  if (usage[0] && usage[0].eligibleGames < 5) {
+    insufficientEvidence.push(`Largest usage sample is ${usage[0].eligibleGames} eligible games (below 5); treat priorities as provisional.`);
+  }
+  if (ctx.repeatedCompositions().length === 0) {
+    insufficientEvidence.push("No repeated five-champion composition appears in at least two filtered games.");
+  }
+  if (summary.seriesAnalyzed < 3) insufficientEvidence.push(`Only ${summary.seriesAnalyzed} series match; matchup-specific conclusions need more head-to-head history.`);
+  if (insufficientEvidence.length === 0) insufficientEvidence.push("No material limitation detected in the current filtered sample; review per-insight limitations before acting.");
   return {
     provider: ctx.dataset.provider,
     label: ctx.dataset.label,
     warnings: ctx.dataset.warnings,
     team,
     isOurTeam: teamId === OUR_TEAM_ID,
-    summary: ctx.summary,
-    usage: ctx.usageList(2),
+    summary,
+    usage,
     insights,
+    briefing: { mostImportant, alternativeResponses, insufficientEvidence },
     players: ctx.playerPools(),
-    sideSplit: ctx.summary.sideDistribution,
+    sideSplit: summary.sideDistribution,
     evidenceCount: ctx.ledger.size(),
   };
 }

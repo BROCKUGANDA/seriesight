@@ -20,10 +20,17 @@ import type { DraftRulesetAction, Role } from "@/domain/types";
 
 import { CHAMPIONS } from "@/fixtures/champions";
 const POOL = CHAMPIONS.map((c) => c.id);
-const BASE = { blueTeamId: "SGT", redTeamId: "NVX", ourSide: "BLUE" as const, priorPicksByTeam: {}, pool: POOL };
+const BASE = {
+  blueTeamId: "SGT",
+  redTeamId: "NVX",
+  ourSide: "BLUE" as const,
+  priorPicksByTeam: {} as Record<string, string[]>,
+  priorBansByTeam: {} as Record<string, string[]>,
+  pool: POOL,
+};
 const RULESET = rulesetById("std-bo5")!;
 
-function opts(overrides: Partial<typeof BASE> & { ruleset?: typeof RULESET; gameNumber?: number } = {}) {
+function opts(overrides: Partial<typeof BASE> & { ruleset?: typeof RULESET; gameNumber?: number; stateVersion?: number } = {}) {
   return { ...BASE, ruleset: RULESET, gameNumber: 1, ...overrides } as Parameters<typeof applyAction>[2];
 }
 
@@ -127,10 +134,15 @@ describe("draft state machine — validation", () => {
     expect(after.currentVersion).toBe(1);
   });
 
-  it("rejects wrong-side actions (turn order)", () => {
+  it("derives the acting side from the turn and records team + session version on the event", () => {
     let s = createGameState(opts());
-    ({ state: s } = applyAction(s, { type: "ban", championId: BANS[0], actor: "t" }, opts()));
+    ({ state: s } = applyAction(s, { type: "ban", championId: BANS[0], actor: "t" }, { ...opts(), stateVersion: 7 }));
     expect(s.actions[0].side).toBe("BLUE");
+    expect(s.actions[0].teamId).toBe("SGT");
+    expect(s.actions[0].priorStateVersion).toBe(7);
+    ({ state: s } = applyAction(s, { type: "ban", championId: BANS[1], actor: "t" }, { ...opts(), stateVersion: 8 }));
+    expect(s.actions[1].side).toBe("RED");
+    expect(s.actions[1].teamId).toBe("NVX");
   });
 
   it("rejects duplicate picks within a game", () => {
@@ -323,12 +335,36 @@ describe("custom tournament rulesets", () => {
   it("validates sequence shape and requires a pick for each side", () => {
     expect(() => validateActionSequence([])).toThrow(/at least one action/i);
     expect(() => validateActionSequence(customSequence.map((slot) => ({ ...slot, order: 9 })))).toThrow(/unique and sequential/i);
+    expect(() => validateActionSequence([{ type: "pick", side: "BLUE", phase: "BAN_PHASE_1", order: 1 }])).toThrow(/declares phase/i);
+    expect(() => validateActionSequence([
+      { type: "pick", side: "BLUE", phase: "PICK_PHASE_2", order: 1 },
+      { type: "pick", side: "RED", phase: "PICK_PHASE_1", order: 2 },
+    ])).toThrow(/backwards/i);
     expect(() => buildCustomRuleset({
       format: "BO1",
       mode: "none",
       scope: "own",
       sequence: customSequence.filter((slot) => slot.type === "ban"),
     })).toThrow(/at least one BLUE pick and one RED pick/i);
+  });
+
+  it("honours custom pick/ban restriction flags and per-game reset timing", () => {
+    const noPickRestriction = buildCustomRuleset({
+      format: "BO3", mode: "hard", scope: "both", sequence: customSequence, restrictPicks: false, restrictBans: true, restrictionsReset: "per_series",
+    });
+    const o1 = opts({ ruleset: noPickRestriction, priorPicksByTeam: { SGT: ["aatrox"] }, priorBansByTeam: { NVX: ["azir"] }, gameNumber: 2 });
+    const avail1 = availability(createGameState(o1), o1);
+    expect(avail1.get("aatrox")!.available).toBe(true); // prior pick not restricted
+    expect(avail1.get("azir")!.available).toBe(false); // prior ban restricted
+    expect(avail1.get("azir")!.reasons[0]).toMatchObject({ kind: "fearless", via: "NVX's earlier ban" });
+
+    const perGame = buildCustomRuleset({
+      format: "BO3", mode: "hard", scope: "both", sequence: customSequence, restrictionsReset: "per_game",
+    });
+    const o2 = opts({ ruleset: perGame, priorPicksByTeam: { SGT: ["aatrox"] }, priorBansByTeam: { NVX: ["azir"] }, gameNumber: 2 });
+    const avail2 = availability(createGameState(o2), o2);
+    expect(avail2.get("aatrox")!.available).toBe(true);
+    expect(avail2.get("azir")!.available).toBe(true);
   });
 });
 

@@ -12,9 +12,11 @@ import { ApiClientError, apiFetch, apiPost } from "@/lib/api-client";
 import { useAppRoute } from "@/hooks/use-app-route";
 import { Panel, EmptyState, SkeletonBlock, StatTile, ConfidenceBadge } from "@/components/common/primitives";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { SeriesGlyph, HardFearlessGlyph, SoftFearlessGlyph, CounterfactualGlyph, RiskGlyph, PickGlyph, BanGlyph } from "@/components/icons/seriesight-icons";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
-import type { DraftSession, FearlessMode, SeriesFormat } from "@/domain/types";
+import type { DraftSession, FearlessMode, Recommendation, SeriesFormat, Side } from "@/domain/types";
+import { formatPct } from "@/domain/analytics/stats";
 import { getChampion } from "@/fixtures/champions";
 import { compositionProfile, compositionScore } from "@/domain/analytics/composition";
 import { SeriesDecisionTree } from "@/components/workspaces/series-decision-tree";
@@ -23,7 +25,26 @@ interface RestrictionsPayload {
   sessionId: string;
   mode: FearlessMode;
   scope: string;
-  restrictions: { gameNumber: number; introducedByTeam: Record<string, string[]>; poolRemaining: number; restrictedNext: string[] }[];
+  restrictions: {
+    gameNumber: number;
+    introducedByTeam: Record<string, string[]>;
+    introducedBansByTeam?: Record<string, string[]>;
+    restrictedNextByTeam?: Record<string, string[]>;
+    poolRemaining: number;
+    restrictedNext: string[];
+  }[];
+  nextGamePreview: {
+    nextGameNumber: number;
+    ourSide: Side;
+    ourRestricted: string[];
+    opponentRestricted: string[];
+    poolRemaining: { ours: number; opponent: number };
+    rolePools: { ours: RolePoolSummary; opponent: RolePoolSummary };
+    picks: Recommendation[];
+    bans: Recommendation[];
+    alternatives: { championIds: string[]; score: number | null }[];
+    opponentTendencies: { championId: string; displayName: string; picks: number; pickRate: number | null; available: boolean }[];
+  } | null;
 }
 interface RolePoolSummary {
   availableCount: number;
@@ -48,6 +69,12 @@ export function SeriesLab() {
   const [cfgOpponent, setCfgOpponent] = useState("NVX");
   const [cfgMode, setCfgMode] = useState<"hard" | "soft" | "none">("hard");
   const [cfgFormat, setCfgFormat] = useState<SeriesFormat>("BO5");
+  const [cfgSide, setCfgSide] = useState<Side>("BLUE");
+  const [cfgTournament, setCfgTournament] = useState("");
+  const [cfgPatch, setCfgPatch] = useState("");
+  const [tournaments, setTournaments] = useState<{ id: string; title: string }[]>([]);
+  const [patches, setPatches] = useState<string[]>([]);
+  const [resetOpen, setResetOpen] = useState(false);
   const [restrictionsState, setRestrictionsState] = useState<{ sessionId: string; payload: RestrictionsPayload } | null>(null);
   const [cf, setCf] = useState<CounterfactualPayload | null>(null);
   const [cfSource, setCfSource] = useState<{ gameNumber: number; remove: string } | null>(null);
@@ -61,6 +88,8 @@ export function SeriesLab() {
 
   useEffect(() => {
     apiFetch<TeamRow[]>("/api/teams").then(setTeams).catch(() => setTeams([]));
+    apiFetch<{ id: string; title: string }[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
+    apiFetch<{ patch: string }[]>("/api/series").then((rows) => setPatches([...new Set(rows.map((s) => s.patch))].sort())).catch(() => setPatches([]));
   }, []);
 
   const loadRestrictions = useCallback(async (sessionId: string) => {
@@ -123,6 +152,9 @@ export function SeriesLab() {
         format: cfgFormat,
         rulesetId,
         modeOverride: cfgMode,
+        ourSide: cfgSide,
+        tournamentId: cfgTournament || null,
+        patch: cfgPatch || undefined,
       });
       setActiveSession(s);
       setCf(null);
@@ -163,6 +195,29 @@ export function SeriesLab() {
       } else {
         setError(new ApiClientError({ code: "INTERNAL_ERROR", message: "Failed to advance the series.", retryable: true, recovery: "Retry." }));
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resetSeries = async () => {
+    if (!activeSession) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await apiPost<{ session: DraftSession }>(`/api/draft/sessions/${activeSession.id}/reset`, {
+        expectedStateVersion: activeSession.stateVersion,
+        scope: "series",
+      });
+      setActiveSession(result.session);
+      setCf(null);
+      setCfSource(null);
+      setRestrictionsState(null);
+      setResetOpen(false);
+      pushToast("Series board reset to an empty Game 1.", "ok");
+    } catch (e) {
+      setError(e instanceof ApiClientError ? e : new ApiClientError({ code: "INTERNAL_ERROR", message: "Failed to reset the series.", retryable: true, recovery: "Retry." }));
+      setResetOpen(false);
     } finally {
       setBusy(false);
     }
@@ -211,9 +266,12 @@ export function SeriesLab() {
           </p>
         </div>
         {session && (
-          <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)]">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--text-muted)]">
             <span className="rounded border border-[var(--border-subtle)] px-2 py-1">{session.format} vs {session.opponentTeamId}</span>
             <span className="rounded border border-[var(--border-subtle)] px-2 py-1">{session.mode === "none" ? "standard" : `${session.mode} fearless`}</span>
+            <button type="button" onClick={() => setResetOpen(true)} disabled={busy} className="min-h-[36px] rounded border border-[var(--accent-coral)]/50 px-2 py-1 text-[var(--accent-coral)] disabled:opacity-50">
+              Reset series
+            </button>
           </div>
         )}
       </header>
@@ -222,7 +280,7 @@ export function SeriesLab() {
       {!session && (
         <Panel title="Start a series simulation" subtitle="Configure the Fearless ruleset, then draft game by game">
           {error && <p role="alert" className="mb-3 rounded border border-[var(--accent-coral)]/40 bg-[var(--accent-coral)]/10 px-3 py-2 text-xs text-[var(--accent-coral)]">{error.message}</p>}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-6">
             <label className="flex flex-col gap-1.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
               Opponent
               <select value={cfgOpponent} onChange={(e) => setCfgOpponent(e.target.value)} className="cfg-select" aria-label="Opponent">
@@ -232,7 +290,28 @@ export function SeriesLab() {
             <label className="flex flex-col gap-1.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
               Format
               <select value={cfgFormat} onChange={(e) => setCfgFormat(e.target.value as SeriesFormat)} className="cfg-select" aria-label="Format">
-                {["BO3", "BO5"].map((f) => <option key={f}>{f}</option>)}
+                {["BO1", "BO3", "BO5"].map((f) => <option key={f}>{f}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Our side (Game 1)
+              <select value={cfgSide} onChange={(e) => setCfgSide(e.target.value as Side)} className="cfg-select" aria-label="Our side">
+                <option value="BLUE">Blue side</option>
+                <option value="RED">Red side</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Tournament
+              <select value={cfgTournament} onChange={(e) => setCfgTournament(e.target.value)} className="cfg-select" aria-label="Tournament">
+                <option value="">Unscoped / practice</option>
+                {tournaments.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Patch
+              <select value={cfgPatch} onChange={(e) => setCfgPatch(e.target.value)} className="cfg-select" aria-label="Patch">
+                <option value="">Current dataset patch</option>
+                {patches.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
             </label>
             <label className="flex flex-col gap-1.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
@@ -345,13 +424,37 @@ export function SeriesLab() {
                         })}
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Restrictions introduced</p>
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {(restr?.introducedByTeam[session.ourTeamId] ?? []).map((c) => (
-                              <span key={c} className="rounded bg-[var(--surface-3)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--text-secondary)]" title={getChampion(c)?.displayName}>
-                                {getChampion(c)?.displayName.slice(0, 9) ?? c}
-                              </span>
+                          <div className="mt-1 flex flex-col gap-1.5">
+                            {Object.entries(restr?.introducedByTeam ?? {}).map(([teamId, champions]) => (
+                              <div key={teamId}>
+                                <p className="text-[9px] text-[var(--text-muted)]">
+                                  {teamId === session.ourTeamId ? "Our picks" : "Opponent picks"} · {teams.find((t) => t.id === teamId)?.shortName ?? teamId}
+                                </p>
+                                <div className="mt-0.5 flex flex-wrap gap-1">
+                                  {champions.length === 0 && <span className="text-[10px] text-[var(--text-disabled)]">none</span>}
+                                  {champions.map((c) => (
+                                    <span key={c} className="rounded bg-[var(--surface-3)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--text-secondary)]" title={getChampion(c)?.displayName}>
+                                      {getChampion(c)?.displayName.slice(0, 9) ?? c}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
                             ))}
-                            {(restr?.introducedByTeam[session.ourTeamId] ?? []).length === 0 && <span className="text-[10px] text-[var(--text-disabled)]">none yet</span>}
+                            {restr && Object.values(restr.introducedBansByTeam ?? {}).some((bans) => bans.length > 0) && (
+                              <div>
+                                <p className="text-[9px] text-[var(--text-muted)]">Bans tracked separately</p>
+                                <div className="mt-0.5 flex flex-wrap gap-1">
+                                  {Object.entries(restr.introducedBansByTeam ?? {}).flatMap(([teamId, bans]) =>
+                                    bans.map((c) => (
+                                      <span key={`${teamId}-${c}`} className="rounded border border-[var(--accent-coral)]/30 px-1.5 py-0.5 font-mono text-[9px] text-[var(--accent-coral)]" title={`${teamId} banned ${getChampion(c)?.displayName ?? c}`}>
+                                        {getChampion(c)?.displayName.slice(0, 9) ?? c}
+                                      </span>
+                                    )),
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                            {(!restr || Object.values(restr.introducedByTeam).flat().length === 0) && <span className="text-[10px] text-[var(--text-disabled)]">none yet</span>}
                           </div>
                         </div>
                         {restr && (
@@ -398,6 +501,62 @@ export function SeriesLab() {
               </div>
             )}
           </Panel>
+
+          {restrictions?.nextGamePreview && (
+            <Panel
+              title={`Game ${restrictions.nextGamePreview.nextGameNumber} preview`}
+              subtitle={`Recalculated after Game ${session.currentGame}: reduced pool, opponent tendencies, role pools and strategic alternatives`}
+            >
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--accent-cyan)]">Availability & role pools</p>
+                  <p className="tnum mt-2 text-xs text-[var(--text-secondary)]">
+                    Our pool: <span className="font-semibold text-[var(--text-primary)]">{restrictions.nextGamePreview.poolRemaining.ours}</span> champions · opponent pool: {restrictions.nextGamePreview.poolRemaining.opponent}
+                  </p>
+                  <p className="tnum mt-1 text-[10px] text-[var(--text-muted)]">
+                    Role pools (us): {Object.entries(restrictions.nextGamePreview.rolePools.ours.byRole).map(([role, count]) => `${role} ${count}`).join(" · ")}
+                  </p>
+                  <p className="tnum mt-1 text-[10px] text-[var(--text-muted)]">
+                    Locked for us: {restrictions.nextGamePreview.ourRestricted.length > 0 ? restrictions.nextGamePreview.ourRestricted.map((c) => getChampion(c)?.displayName ?? c).join(", ") : "none"} · for opponent: {restrictions.nextGamePreview.opponentRestricted.length}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--accent-violet)]">Opponent tendencies under reduced pool</p>
+                  {restrictions.nextGamePreview.opponentTendencies.length === 0 ? (
+                    <p className="mt-2 text-xs text-[var(--text-muted)]">No opponent usage observations available.</p>
+                  ) : (
+                    <ul className="mt-2 space-y-1 text-[11px] text-[var(--text-secondary)]">
+                      {restrictions.nextGamePreview.opponentTendencies.map((t) => (
+                        <li key={t.championId} className="flex justify-between gap-2">
+                          <span className={t.available ? "text-[var(--text-primary)]" : "text-[var(--text-disabled)] line-through"}>{t.displayName}</span>
+                          <span className="tnum font-mono text-[var(--text-muted)]">{t.picks} picks · {formatPct(t.pickRate)} · {t.available ? "available" : "locked"}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-3">
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--accent-amber)]">Recomputed alternatives</p>
+                  {restrictions.nextGamePreview.picks.length === 0 && restrictions.nextGamePreview.alternatives.length === 0 ? (
+                    <p className="mt-2 text-xs text-[var(--text-muted)]">No alternative composition has enough available champions.</p>
+                  ) : (
+                    <>
+                      <p className="mt-2 text-[11px] text-[var(--text-secondary)]">
+                        Top picks: {restrictions.nextGamePreview.picks.map((r) => `${r.candidateName} (${r.score})`).join(" · ") || "insufficient data"}
+                      </p>
+                      <div className="mt-2 space-y-1">
+                        {restrictions.nextGamePreview.alternatives.map((alt, index) => (
+                          <p key={index} className="text-[10px] text-[var(--text-muted)]">
+                            Comp {index + 1} {alt.score !== null ? `· ${alt.score}` : ""}: {alt.championIds.map((id) => getChampion(id)?.displayName ?? id).join(" / ")}
+                          </p>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </Panel>
+          )}
 
           {/* Series strategy map */}
           <Panel title="Series strategy map" subtitle="Game 1 choices → restrictions → next-game pool → adaptation">
@@ -476,7 +635,7 @@ export function SeriesLab() {
                         </span>
                       ))}
                     </p>
-                    <p className="tnum mt-3 text-[11px] text-[var(--text-muted)]">Game 2 pool: <span className="font-semibold text-[var(--text-primary)]">{v.poolRemaining}</span> champions · {v.restrictedForNext.length} locked</p>
+                    <p className="tnum mt-3 text-[11px] text-[var(--text-muted)]">Game {cfSource.gameNumber + 1} pool: <span className="font-semibold text-[var(--text-primary)]">{v.poolRemaining}</span> champions · {v.restrictedForNext.length} locked</p>
                     <p className="tnum mt-1 text-[10px] text-[var(--text-muted)]">
                       Our role pool: {Object.entries(v.rolePools.ours.byRole).map(([role, count]) => `${role} ${count}`).join(" · ")}
                     </p>
@@ -488,7 +647,7 @@ export function SeriesLab() {
                 <div className="rounded-xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber)]/[0.05] p-4">
                   <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-amber)]"><CounterfactualGlyph size={14} /> Divergence</p>
                   <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                    Newly available in Game 2: {cf.delta.newlyAvailable.length > 0 ? cf.delta.newlyAvailable.map((c) => getChampion(c)?.displayName).join(", ") : "none"}.
+                    Newly available in Game {cfSource.gameNumber + 1}: {cf.delta.newlyAvailable.length > 0 ? cf.delta.newlyAvailable.map((c) => getChampion(c)?.displayName).join(", ") : "none"}.
                     <br />
                     Newly restricted: {cf.delta.newlyRestricted.length > 0 ? cf.delta.newlyRestricted.map((c) => getChampion(c)?.displayName).join(", ") : "none"}.
                   </p>
@@ -548,6 +707,28 @@ export function SeriesLab() {
           </ul>
         </Panel>
       )}
+
+      <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
+        <AlertDialogContent className="border-[var(--border-subtle)] bg-[var(--bg-primary)]">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[var(--text-primary)]">Reset the entire series?</AlertDialogTitle>
+            <AlertDialogDescription className="text-[var(--text-secondary)]">
+              This discards every drafted game, restrictions and strategy notes for this session and returns it to an empty Game 1 with the same ruleset, teams, sides and pool. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]">
+              Keep series
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-[var(--accent-coral)] text-[var(--bg-void)] hover:bg-[var(--accent-coral)]/90"
+              onClick={() => { setResetOpen(false); void resetSeries(); }}
+            >
+              Reset series
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Progression explanation — replaces the previous one-line toast dead-end */}
       <Dialog open={progressHelpOpen} onOpenChange={setProgressHelpOpen}>

@@ -4,24 +4,51 @@
  * Fixture fallback is always explicitly labelled and is never imported as GRID.
  */
 import { db } from "@/lib/db";
-import type { DataSourceConnection, IngestionJob } from "@/domain/types";
+import type { DataSourceConnection, IngestionJob, IngestionStage } from "@/domain/types";
+import { AppError, ERRORS } from "@/domain/errors";
 import { probeGrid, circuitSnapshot } from "@/lib/providers/grid/grid-client";
 import { currentWorkspace, identityContext, requireCoach } from "@/lib/auth";
 import { requireWorkspaceRole } from "@/services/organizations";
 import { fetchGridHistoricalSeries } from "@/lib/providers/grid/grid-history";
 import { GridError } from "@/lib/providers/grid/grid-types";
 import { getHistoricalSeries, gridConnectionKey, persistGridHistoricalSeries } from "./dataset";
+import { toAppError } from "@/lib/providers/grid/grid-errors";
 import { AUTHORIZED_ENDPOINTS } from "@/lib/providers/grid/grid-capabilities";
 import { resolveStaticData } from "@/lib/providers/data-dragon";
 import { FIXTURE_GAMES, FIXTURE_SERIES, FIXTURE_INFO } from "@/fixtures/dataset";
+import { ScoutingContext, buildInsights, datasetTeams } from "@/domain/analytics/scouting-context";
+import { registerLedgerRecords } from "@/services/evidence";
 
-const global_ = globalThis as unknown as { __seriesightWorkspaceJobs?: Map<string, IngestionJob[]> };
+type IngestionJobRecordLike = {
+  id: string;
+  provider: string;
+  jobType: string;
+  status: string;
+  stage: string;
+  attempts: number;
+  seriesCount: number;
+  gameCount: number;
+  lastError: string | null;
+  errorCode: string | null;
+  createdAt: Date;
+  completedAt: Date | null;
+};
 
-function jobStore(): IngestionJob[] {
-  const workspace = currentWorkspace();
-  global_.__seriesightWorkspaceJobs ??= new Map();
-  if (!global_.__seriesightWorkspaceJobs.has(workspace)) global_.__seriesightWorkspaceJobs.set(workspace, []);
-  return global_.__seriesightWorkspaceJobs.get(workspace)!;
+function toIngestionJob(rec: IngestionJobRecordLike): IngestionJob {
+  return {
+    id: rec.id,
+    provider: rec.provider as IngestionJob["provider"],
+    jobType: rec.jobType as IngestionJob["jobType"],
+    status: rec.status as IngestionJob["status"],
+    stage: rec.stage as IngestionStage,
+    attempts: rec.attempts,
+    seriesCount: rec.seriesCount,
+    gameCount: rec.gameCount,
+    lastError: rec.lastError,
+    errorCode: rec.errorCode,
+    createdAt: rec.createdAt.toISOString(),
+    completedAt: rec.completedAt?.toISOString() ?? null,
+  };
 }
 
 async function connectionRecord(provider: string): Promise<DataSourceConnection | null> {
@@ -142,7 +169,7 @@ export async function dataSourcesOverview(): Promise<{
       warnings: staticData.warnings,
       fetchedAt: staticData.fetchedAt,
     },
-    jobs: jobStore().slice(0, 12),
+    jobs: await recentJobs(),
   };
 }
 
@@ -156,59 +183,118 @@ export async function runImport(provider: "fixture" | "grid", targetSeriesId?: s
   if (provider === "grid") await requireWorkspaceRole("coach");
   else currentWorkspace();
   await ensureConnections();
-  const job: IngestionJob = {
-    id: `job-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e5).toString(36)}`,
-    provider,
-    jobType: "series_import",
-    status: "running",
-    stage: "connecting",
-    attempts: 1,
-    seriesCount: 0,
-    gameCount: 0,
-    lastError: null,
-    createdAt: new Date().toISOString(),
-    completedAt: null,
+  const workspaceId = currentWorkspace();
+  const created = await db.ingestionJobRecord.create({
+    data: {
+      workspaceId,
+      provider,
+      jobType: "series_import",
+      status: "running",
+      stage: "connecting",
+      attempts: 1,
+      seriesCount: 0,
+      gameCount: 0,
+    },
+  });
+  let job = toIngestionJob(created);
+  const updateJob = async (patch: Partial<IngestionJob>): Promise<void> => {
+    job = { ...job, ...patch };
+    const updated = await db.ingestionJobRecord.update({
+      where: { id: job.id },
+      data: {
+        status: job.status,
+        stage: job.stage,
+        attempts: job.attempts,
+        seriesCount: job.seriesCount,
+        gameCount: job.gameCount,
+        lastError: job.lastError,
+        errorCode: job.errorCode,
+        completedAt: job.completedAt ? new Date(job.completedAt) : null,
+      },
+    });
+    job = toIngestionJob(updated);
   };
-  const store = jobStore();
-  store.unshift(job);
-  store.splice(100);
-
-  const finish = (patch: Partial<IngestionJob>) => {
-    Object.assign(job, patch, { completedAt: new Date().toISOString() });
+  const setStage = async (stage: IngestionStage, patch: Partial<IngestionJob> = {}): Promise<void> => {
+    await updateJob({ ...patch, stage });
+  };
+  const finish = async (patch: Partial<IngestionJob>): Promise<void> => {
+    await updateJob({ ...patch, completedAt: new Date().toISOString() });
   };
 
   try {
     if (provider === "grid") {
       if (!targetSeriesId) throw new GridError("INVALID_QUERY", "Provide an explicit completed GRID seriesId; automatic discovery is not enabled.");
-      job.stage = "retrieving_metadata";
+      const initial = await connectionRecord("grid");
+      if (initial) await upsertConnection({ ...initial, status: "authenticating", lastImportAttemptAt: job.createdAt });
+      await setStage("retrieving_metadata");
       const history = await fetchGridHistoricalSeries(targetSeriesId);
-      job.stage = "normalizing";
+      const importing = await connectionRecord("grid");
+      if (importing) await upsertConnection({ ...importing, status: "importing", lastImportAttemptAt: job.createdAt });
+      await setStage("validating_payloads");
+      if (!history.seriesId || history.games.length === 0) throw new GridError("PARTIAL_GAME_DATA", "The provider returned no complete game for this series.");
+      await setStage("normalizing");
       await persistGridHistoricalSeries(history);
-      job.stage = "verifying_results";
+      await setStage("computing_insights");
+      await setStage("verifying_results");
       const persisted = await getHistoricalSeries();
       const conn = await connectionRecord("grid");
-      if (conn) await upsertConnection({ ...conn, status: "connected", parsedSeriesCount: persisted.length,
-        lastImportAttemptAt: job.createdAt, lastSuccessfulRequestAt: new Date().toISOString() });
-      finish({ status: "succeeded", seriesCount: 1, gameCount: history.games.length });
+      if (conn) {
+        await upsertConnection({
+          ...conn,
+          status: "connected",
+          parsedSeriesCount: persisted.length,
+          lastImportAttemptAt: job.createdAt,
+          lastSuccessfulRequestAt: new Date().toISOString(),
+        });
+      }
+      await finish({ status: "succeeded", seriesCount: 1, gameCount: history.games.length });
       return job;
     }
-    job.stage = "validating_payloads";
-    if (FIXTURE_GAMES.some((g) => g.draft.picks.length !== 10 || g.draft.bans.length !== 10)) throw new Error("Fixture draft validation failed.");
+
+    await setStage("retrieving_metadata");
     const target = targetSeriesId ? FIXTURE_SERIES.filter((s) => s.id === targetSeriesId) : FIXTURE_SERIES.filter((s) => s.status === "completed");
-    if (!target.length) throw new Error("No fixture series matched the requested ID.");
-    finish({
-      status: "succeeded",
-      stage: "verifying_results",
-      seriesCount: target.length,
-      gameCount: target.reduce((s, x) => s + x.gameIds.length, 0),
-    });
+    if (!target.length) throw ERRORS.validation("No fixture series matched the requested ID.");
+    await setStage("validating_payloads");
+    if (target.some((series) => series.gameIds.length === 0) || FIXTURE_GAMES.some((g) => g.draft.picks.length !== 10 || g.draft.bans.length !== 10)) {
+      throw ERRORS.validation("Fixture draft validation failed: every game needs ten picks and ten bans.");
+    }
+    await setStage("normalizing");
+    const normalized = target.map((series) => ({
+      id: series.id,
+      games: series.gameIds.filter((id) => FIXTURE_GAMES.some((g) => g.id === id)),
+    }));
+    await setStage("computing_insights");
+    for (const team of datasetTeams()) {
+      const ctx = new ScoutingContext(team.id);
+      buildInsights(ctx);
+      registerLedgerRecords(ctx.ledger);
+    }
+    await setStage("verifying_results");
+    const gameCount = normalized.reduce((sum, series) => sum + series.games.length, 0);
+    if (gameCount === 0) throw ERRORS.validation("Fixture normalization produced no games.");
+    await finish({ status: "succeeded", seriesCount: normalized.length, gameCount });
     return job;
   } catch (err) {
-    const code = err instanceof GridError ? err.code : "UNAVAILABLE";
-    finish({ status: "failed", lastError: provider === "grid" ? `GRID_${code}: Historical import failed; verify credentials, entitlement, series completeness and account schema.` : "Fixture import failed validation or no series matched." });
+    const appErr = err instanceof AppError ? err : toAppError(err);
+    await finish({
+      status: "failed",
+      lastError: `${appErr.code}: ${appErr.message}`,
+      errorCode: appErr.code,
+    });
     if (provider === "grid") {
       const conn = await connectionRecord("grid");
-      const status = code === "CREDENTIAL_MISSING" ? "not_configured" : ["UNAUTHORIZED", "FORBIDDEN"].includes(code) ? "access_denied" : code === "RATE_LIMITED" ? "rate_limited" : ["INVALID_SCHEMA", "INVALID_QUERY", "PARTIAL_GAME_DATA"].includes(code) ? "schema_mismatch" : "temporarily_unavailable";
+      const status: DataSourceConnection["status"] =
+        appErr.code === "GRID_CREDENTIAL_MISSING"
+          ? "not_configured"
+          : appErr.code === "GRID_UNAUTHORIZED" || appErr.code === "GRID_FORBIDDEN"
+            ? "access_denied"
+            : appErr.code === "GRID_RATE_LIMITED"
+              ? "rate_limited"
+              : appErr.code === "GRID_PARTIAL_GAME_DATA"
+                ? "partial_success"
+                : appErr.code.startsWith("GRID_")
+                  ? "schema_mismatch"
+                  : "temporarily_unavailable";
       if (conn) await upsertConnection({ ...conn, status, lastImportAttemptAt: job.createdAt, failedImportCount: conn.failedImportCount + 1 });
     }
     return job;
@@ -218,6 +304,8 @@ export async function runImport(provider: "fixture" | "grid", targetSeriesId?: s
 export async function verifyGridConnection(): Promise<{ status: string; detail: string }> {
   await requireWorkspaceRole("coach");
   await ensureConnections();
+  const gridBefore = await connectionRecord("grid");
+  if (gridBefore) await upsertConnection({ ...gridBefore, status: "authenticating" });
   const probe = await probeGrid();
   const grid = await connectionRecord("grid");
   if (grid) {
@@ -232,5 +320,10 @@ export async function verifyGridConnection(): Promise<{ status: string; detail: 
 }
 
 export async function recentJobs(): Promise<IngestionJob[]> {
-  return jobStore().slice(0, 12);
+  const rows = await db.ingestionJobRecord.findMany({
+    where: { workspaceId: currentWorkspace() },
+    orderBy: { createdAt: "desc" },
+    take: 12,
+  });
+  return rows.map(toIngestionJob);
 }

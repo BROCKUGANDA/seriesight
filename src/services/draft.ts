@@ -25,10 +25,12 @@ import {
   applyAction,
   assignRole,
   availability,
+  bansByTeam,
   createGameState,
   draftProgress,
   finalizeGame,
   picksByTeam,
+  fearlessRestrictionsFor,
   redo,
   undo,
   type EngineOptions,
@@ -37,6 +39,7 @@ import { buildCustomRuleset, gamesForFormat, rulesetById, winsNeeded } from "@/d
 import { ScoutingContext } from "@/domain/analytics/scouting-context";
 import { recommend, type DraftAnalyticsOutput } from "@/domain/analytics/recommendations";
 import { computeDraftRisks, type RiskFinding } from "@/domain/risk/radar";
+import { registerLedgerRecords } from "@/services/evidence";
 import {
   replacePickInSnapshot,
   restrictionsForNextGame,
@@ -77,20 +80,25 @@ function toSession(rec: SessionRecordLike): DraftSession {
       return DEFAULT_POOL;
     }
   })();
-  const ruleset = (() => {
-    if (rec.rulesetJson) {
-      try {
-        const parsed = JSON.parse(rec.rulesetJson) as DraftRuleset;
-        if (!parsed || !Array.isArray(parsed.actionSequence) || parsed.actionSequence.length === 0) throw new Error("invalid custom ruleset");
-        return parsed;
-      } catch {
-        throw ERRORS.validation("Custom ruleset is corrupt.");
-      }
-    }
-    const base = rulesetById(rec.rulesetId);
-    if (base) return { ...base, mode: rec.mode as FearlessMode, restrictionsScope: rec.restrictionsScope as RestrictionScope };
-    if (rec.rulesetId === "custom") throw ERRORS.validation("Custom ruleset is corrupt.");
-    return undefined;
+ const ruleset = (() => {
+   if (rec.rulesetJson) {
+     try {
+       const parsed = JSON.parse(rec.rulesetJson) as DraftRuleset;
+       if (!parsed || !Array.isArray(parsed.actionSequence) || parsed.actionSequence.length === 0) throw new Error("invalid custom ruleset");
+       return {
+         ...parsed,
+         restrictPicks: parsed.restrictPicks !== false,
+         restrictBans: parsed.restrictBans === true,
+         restrictionsReset: parsed.restrictionsReset ?? (parsed.mode === "none" ? "per_game" : "per_series"),
+       };
+     } catch {
+       throw ERRORS.validation("Custom ruleset is corrupt.");
+     }
+   }
+  const base = rulesetById(rec.rulesetId);
+  if (base) return { ...base, mode: rec.mode as FearlessMode, restrictionsScope: rec.restrictionsScope as RestrictionScope };
+  if (rec.rulesetId === "custom") throw ERRORS.validation("Custom ruleset is corrupt.");
+  return undefined;
   })();
   return {
     id: rec.id,
@@ -117,10 +125,14 @@ function toSession(rec: SessionRecordLike): DraftSession {
 function engineOptionsFor(session: DraftSession, game: DraftGameState, ruleset: DraftRuleset): EngineOptions {
   // Prior picks come from finalized games earlier in the session.
   const priorPicksByTeam: Record<string, string[]> = {};
+  const priorBansByTeam: Record<string, string[]> = {};
   for (const g of session.games) {
     if (g.status !== "finalized") continue;
     for (const [teamId, picks] of Object.entries(picksByTeam(g))) {
       priorPicksByTeam[teamId] = [...(priorPicksByTeam[teamId] ?? []), ...picks];
+    }
+    for (const [teamId, bans] of Object.entries(bansByTeam(g))) {
+      priorBansByTeam[teamId] = [...(priorBansByTeam[teamId] ?? []), ...bans];
     }
   }
   return {
@@ -129,13 +141,24 @@ function engineOptionsFor(session: DraftSession, game: DraftGameState, ruleset: 
     redTeamId: game.redTeamId,
     ourSide: game.ourSide as Side,
     priorPicksByTeam,
+    priorBansByTeam,
     pool: session.pool,
     gameNumber: game.gameNumber,
+    stateVersion: session.stateVersion,
   };
 }
 
 function rulesetFor(session: DraftSession): DraftRuleset {
-  if (session.ruleset) return { ...session.ruleset, mode: session.mode, restrictionsScope: session.restrictionsScope };
+  if (session.ruleset) {
+    return {
+      ...session.ruleset,
+      mode: session.mode,
+      restrictionsScope: session.restrictionsScope,
+      restrictPicks: session.ruleset.restrictPicks !== false,
+      restrictBans: session.ruleset.restrictBans === true,
+      restrictionsReset: session.ruleset.restrictionsReset ?? (session.mode === "none" ? "per_game" : "per_series"),
+    };
+  }
   const base = rulesetById(session.rulesetId);
   if (!base) throw ERRORS.validation(`Unknown ruleset ${session.rulesetId}.`, { rulesetId: session.rulesetId });
   // Mode/scope stored on the session are authoritative (coach override at creation).
@@ -152,6 +175,9 @@ export interface CreateSessionInput {
   rulesetName?: string;
   modeOverride?: FearlessMode;
   scopeOverride?: RestrictionScope;
+  restrictPicks?: boolean;
+  restrictBans?: boolean;
+  restrictionsReset?: "per_series" | "per_game";
   ourSide?: Side;
   tournamentId?: string | null;
   patch?: string;
@@ -164,8 +190,24 @@ export async function createSession(input: CreateSessionInput): Promise<DraftSes
   const mode: FearlessMode = input.modeOverride ?? base?.mode ?? "none";
   const scope: RestrictionScope = input.scopeOverride ?? base?.restrictionsScope ?? (mode === "hard" ? "both" : "own");
   const ruleset = input.customSequence
-    ? buildCustomRuleset({ format: input.format, mode, scope, sequence: input.customSequence, name: input.rulesetName })
-    : { ...base!, mode, restrictionsScope: scope };
+    ? buildCustomRuleset({
+        format: input.format,
+        mode,
+        scope,
+        sequence: input.customSequence,
+        name: input.rulesetName,
+        restrictPicks: input.restrictPicks,
+        restrictBans: input.restrictBans,
+        restrictionsReset: input.restrictionsReset,
+      })
+    : {
+        ...base!,
+        mode,
+        restrictionsScope: scope,
+        restrictPicks: input.restrictPicks ?? base!.restrictPicks,
+        restrictBans: input.restrictBans ?? base!.restrictBans,
+        restrictionsReset: input.restrictionsReset ?? base!.restrictionsReset,
+      };
   const dataset = selectedDataset();
   const allowedTeams = dataset?.provider === "grid"
     ? new Set(dataset.historicalSeries.flatMap((series) => series.teams.map((team) => `grid:${team.id}`)))
@@ -220,7 +262,13 @@ export async function createSession(input: CreateSessionInput): Promise<DraftSes
       opponentTeamId: sessionDraft.opponentTeamId,
       format: sessionDraft.format,
       rulesetId: sessionDraft.rulesetId,
-      rulesetJson: input.customSequence ? JSON.stringify(ruleset) : null,
+      rulesetJson:
+        input.customSequence ||
+        ruleset.restrictPicks !== base?.restrictPicks ||
+        ruleset.restrictBans !== base?.restrictBans ||
+        ruleset.restrictionsReset !== base?.restrictionsReset
+          ? JSON.stringify(ruleset)
+          : null,
       mode,
       restrictionsScope: scope,
       tournamentId: sessionDraft.tournamentId,
@@ -247,7 +295,7 @@ async function persist(
   expectedStateVersion: number,
   action?: {
     gameNumber: number;
-    record: { id: string; order: number; type: string; side: string; championId: string; playerId: string | null; role: string | null; phase: string; actor: string; priorStateVersion: number };
+    record: { id: string; order: number; type: string; side: string; teamId: string; championId: string; playerId: string | null; role: string | null; phase: string; actor: string; priorStateVersion: number };
   },
 ): Promise<DraftSession> {
   return db.$transaction(async (tx) => {
@@ -279,7 +327,7 @@ async function auditAction(
   tx: Prisma.TransactionClient,
   sessionId: string,
   gameNumber: number,
-  action: { id: string; order: number; type: string; side: string; championId: string; playerId: string | null; role: string | null; phase: string; actor: string; priorStateVersion: number },
+  action: { id: string; order: number; type: string; side: string; teamId: string; championId: string; playerId: string | null; role: string | null; phase: string; actor: string; priorStateVersion: number },
 ): Promise<void> {
   await tx.draftActionRecord.create({
     data: {
@@ -289,6 +337,7 @@ async function auditAction(
       order: action.order,
       type: action.type,
       side: action.side,
+      teamId: action.teamId,
       championId: action.championId,
       playerId: action.playerId,
       role: action.role,
@@ -398,7 +447,14 @@ export async function assignPickRole(
   guardVersion(session, input.expectedStateVersion);
   const ruleset = rulesetFor(session);
   const game = currentGame(session);
-  const nextGame = assignRole(game, input.side, input.pickIndex, input.role, input.playerId ?? null);
+  const existingPick = (input.side === "BLUE" ? game.blue.picks : game.red.picks)[input.pickIndex];
+  const nextGame = assignRole(
+    game,
+    input.side,
+    input.pickIndex,
+    input.role,
+    input.playerId === undefined ? (existingPick?.playerId ?? null) : input.playerId,
+  );
   const games = session.games.map((g) => (g.gameNumber === nextGame.gameNumber ? nextGame : g));
   const saved = await persist({ ...session, games, stateVersion: session.stateVersion + 1, updatedAt: new Date().toISOString() }, session.stateVersion);
   return { session: saved, availability: availabilityForSession(saved), progress: draftProgress(nextGame, ruleset) };
@@ -444,14 +500,19 @@ export async function startNextGame(sessionId: string, expectedStateVersion: num
     redTeamId,
     ourSide,
     priorPicksByTeam: {},
+    priorBansByTeam: {},
     pool: session.pool,
     gameNumber: nextNumber,
+    stateVersion: session.stateVersion + 1,
   };
-  // Fearless sources: picks from all finalized games.
+  // Fearless sources: picks and bans from all finalized games (tracked separately).
   for (const g of session.games) {
     if (g.status !== "finalized") continue;
     for (const [teamId, picks] of Object.entries(picksByTeam(g))) {
       opts.priorPicksByTeam[teamId] = [...(opts.priorPicksByTeam[teamId] ?? []), ...picks];
+    }
+    for (const [teamId, bans] of Object.entries(bansByTeam(g))) {
+      opts.priorBansByTeam![teamId] = [...(opts.priorBansByTeam![teamId] ?? []), ...bans];
     }
   }
   const nextGame = createGameState(opts);
@@ -475,6 +536,37 @@ export async function resetGame(sessionId: string, expectedStateVersion: number)
   const fresh = createGameState(engineOptionsFor(session, game, ruleset));
   const games = session.games.map((g) => (g.gameNumber === game.gameNumber ? fresh : g));
   const saved = await persist({ ...session, games, stateVersion: session.stateVersion + 1, updatedAt: new Date().toISOString() }, session.stateVersion);
+  return { session: saved, availability: availabilityForSession(saved), progress: draftProgress(fresh, ruleset) };
+}
+
+/** Reset the whole series back to an empty Game 1 (explicit recovery path). */
+export async function resetSeries(sessionId: string, expectedStateVersion: number): Promise<ApplyActionResult> {
+  const { session } = await loadSession(sessionId);
+  guardVersion(session, expectedStateVersion);
+  const ruleset = rulesetFor(session);
+  const first = session.games[0];
+  if (!first) throw ERRORS.notFound(`Game 1 in session ${sessionId}`);
+  const fresh = createGameState({
+    ruleset,
+    blueTeamId: first.blueTeamId,
+    redTeamId: first.redTeamId,
+    ourSide: first.ourSide,
+    priorPicksByTeam: {},
+    priorBansByTeam: {},
+    pool: session.pool,
+    gameNumber: 1,
+  });
+  const saved = await persist(
+    {
+      ...session,
+      games: [fresh],
+      currentGame: 1,
+      status: "active",
+      stateVersion: session.stateVersion + 1,
+      updatedAt: new Date().toISOString(),
+    },
+    session.stateVersion,
+  );
   return { session: saved, availability: availabilityForSession(saved), progress: draftProgress(fresh, ruleset) };
 }
 
@@ -525,10 +617,8 @@ export function recommendationsForSession(session: DraftSession): DraftAnalytics
 
   const opponentCtx = new ScoutingContext(session.opponentTeamId, { patch: session.patch });
   const ourCtx = new ScoutingContext(ourTeam, {});
-  const pool = opts.pool.map((id) => avail.get(id)).filter(Boolean) as { available: boolean }[];
-  void pool;
   const poolChampions = CHAMPIONS.filter((c) => opts.pool.includes(c.id));
-  return recommend({
+  const result = recommend({
     opponentCtx,
     ourCtx,
     ourSide,
@@ -541,47 +631,135 @@ export function recommendationsForSession(session: DraftSession): DraftAnalytics
     opponentBans: oppBans,
     pool: poolChampions,
   });
+  registerLedgerRecords(ourCtx.ledger);
+  registerLedgerRecords(opponentCtx.ledger);
+  return result;
 }
 
 /** Fearless restriction ledger for Series Lab: which champions each game locked. */
-export function seriesRestrictions(session: DraftSession): {
+export interface SeriesRestrictionRow {
   gameNumber: number;
   introducedByTeam: Record<string, string[]>;
+  introducedBansByTeam: Record<string, string[]>;
+  restrictedNextByTeam: Record<string, string[]>;
   poolRemaining: number;
   restrictedNext: string[];
-}[] {
+}
+
+export function seriesRestrictions(session: DraftSession): SeriesRestrictionRow[] {
   const ruleset = rulesetFor(session);
   const pool = Array.isArray(session.pool) ? session.pool.length : DEFAULT_POOL.length;
-  const out: { gameNumber: number; introducedByTeam: Record<string, string[]>; poolRemaining: number; restrictedNext: string[] }[] = [];
-  // Restriction sets per team, accumulated from finalized games.
-  const perTeamRestricted = new Map<string, Set<string>>();
+  const out: SeriesRestrictionRow[] = [];
+  const priorPicksByTeam: Record<string, string[]> = {};
+  const priorBansByTeam: Record<string, string[]> = {};
   for (const g of session.games) {
-    // Row semantics: the restriction set that applies to THIS game, i.e. picks
-    // locked from games finalized BEFORE it. Current-game picks accumulate after.
-    let restrictedNext: string[] = [];
-    if (ruleset.mode !== "none") {
-      if (ruleset.mode === "hard" || ruleset.restrictionsScope === "both") {
-        restrictedNext = [...new Set([...perTeamRestricted.values()].flatMap((set) => [...set]))];
-      } else {
-        restrictedNext = [...(perTeamRestricted.get(session.ourTeamId) ?? [])];
-      }
-    }
+    // Restriction set that applies to THIS game, from games finalized before it.
+    const blueRestricted = [...fearlessRestrictionsFor("BLUE", g.blueTeamId, { priorPicksByTeam, priorBansByTeam, ruleset }).keys()].sort();
+    const redRestricted = [...fearlessRestrictionsFor("RED", g.redTeamId, { priorPicksByTeam, priorBansByTeam, ruleset }).keys()].sort();
+    const ourSide: Side = g.blueTeamId === session.ourTeamId ? "BLUE" : "RED";
+    const restrictedNext = ourSide === "BLUE" ? blueRestricted : redRestricted;
     const picks = picksByTeam(g);
+    const bans = bansByTeam(g);
     out.push({
       gameNumber: g.gameNumber,
-      introducedByTeam: Object.fromEntries(Object.entries(picks).map(([t, cs]) => [t, cs])),
+      introducedByTeam: picks,
+      introducedBansByTeam: bans,
+      restrictedNextByTeam: { [g.blueTeamId]: blueRestricted, [g.redTeamId]: redRestricted },
       poolRemaining: pool - restrictedNext.length,
       restrictedNext,
     });
     if (g.status === "finalized") {
       for (const [teamId, champIds] of Object.entries(picks)) {
-        const set = perTeamRestricted.get(teamId) ?? new Set<string>();
-        champIds.forEach((c) => set.add(c));
-        perTeamRestricted.set(teamId, set);
+        priorPicksByTeam[teamId] = [...(priorPicksByTeam[teamId] ?? []), ...champIds];
+      }
+      for (const [teamId, champIds] of Object.entries(bans)) {
+        priorBansByTeam[teamId] = [...(priorBansByTeam[teamId] ?? []), ...champIds];
       }
     }
   }
   return out;
+}
+
+export interface NextGamePreview {
+  nextGameNumber: number;
+  ourSide: Side;
+  ourRestricted: string[];
+  opponentRestricted: string[];
+  poolRemaining: { ours: number; opponent: number };
+  rolePools: { ours: RolePoolSummary; opponent: RolePoolSummary };
+  picks: DraftAnalyticsOutput["picks"];
+  bans: DraftAnalyticsOutput["bans"];
+  alternatives: DraftAnalyticsOutput["alternatives"];
+  opponentTendencies: { championId: string; displayName: string; picks: number; pickRate: number | null; available: boolean }[];
+}
+
+/** Recompute next-game availability, role pools and strategic alternatives. */
+export function nextGamePreview(session: DraftSession): NextGamePreview | null {
+  const maxGames = gamesForFormat(session.format);
+  if (session.currentGame >= maxGames || session.status !== "active") return null;
+  const lastGame = session.games.find((g) => g.gameNumber === session.currentGame);
+  if (!lastGame || lastGame.status !== "finalized") return null;
+  const ruleset = rulesetFor(session);
+  const priorPicksByTeam: Record<string, string[]> = {};
+  const priorBansByTeam: Record<string, string[]> = {};
+  for (const g of session.games) {
+    if (g.status !== "finalized") continue;
+    for (const [teamId, picks] of Object.entries(picksByTeam(g))) {
+      priorPicksByTeam[teamId] = [...(priorPicksByTeam[teamId] ?? []), ...picks];
+    }
+    for (const [teamId, bans] of Object.entries(bansByTeam(g))) {
+      priorBansByTeam[teamId] = [...(priorBansByTeam[teamId] ?? []), ...bans];
+    }
+  }
+  const nextNumber = session.currentGame + 1;
+  const ourSide: Side = lastGame.ourSide === "BLUE" ? "RED" : "BLUE";
+  const nextBlueTeam = ourSide === "BLUE" ? session.ourTeamId : session.opponentTeamId;
+  const nextRedTeam = ourSide === "BLUE" ? session.opponentTeamId : session.ourTeamId;
+  const blueRestricted = [...fearlessRestrictionsFor("BLUE", nextBlueTeam, { priorPicksByTeam, priorBansByTeam, ruleset }).keys()].sort();
+  const redRestricted = [...fearlessRestrictionsFor("RED", nextRedTeam, { priorPicksByTeam, priorBansByTeam, ruleset }).keys()].sort();
+  const ourRestricted = ourSide === "BLUE" ? blueRestricted : redRestricted;
+  const opponentRestricted = ourSide === "BLUE" ? redRestricted : blueRestricted;
+  const ourPool = session.pool.filter((id) => !ourRestricted.includes(id));
+  const opponentPool = session.pool.filter((id) => !opponentRestricted.includes(id));
+  const opponentCtx = new ScoutingContext(session.opponentTeamId, { patch: session.patch });
+  const ourCtx = new ScoutingContext(session.ourTeamId, {});
+  const availablePool = CHAMPIONS.filter((champion) => ourPool.includes(champion.id));
+  const preview = recommend({
+    opponentCtx,
+    ourCtx,
+    ourSide,
+    gameNumber: nextNumber,
+    fearlessMode: ruleset.mode,
+    unavailableChampionIds: new Set(ourRestricted),
+    opponentPicks: [],
+    ourPicks: [],
+    ourBans: [],
+    opponentBans: [],
+    pool: availablePool,
+  });
+  registerLedgerRecords(ourCtx.ledger);
+  registerLedgerRecords(opponentCtx.ledger);
+  return {
+    nextGameNumber: nextNumber,
+    ourSide,
+    ourRestricted,
+    opponentRestricted,
+    poolRemaining: { ours: ourPool.length, opponent: opponentPool.length },
+    rolePools: {
+      ours: rolePoolSummary(ourPool, ourRestricted),
+      opponent: rolePoolSummary(opponentPool, opponentRestricted),
+    },
+    picks: preview.picks,
+    bans: preview.bans,
+    alternatives: preview.alternatives,
+    opponentTendencies: opponentCtx.usageList(1).slice(0, 5).map((usage) => ({
+      championId: usage.championId,
+      displayName: usage.displayName,
+      picks: usage.picks,
+      pickRate: usage.pickRate.value,
+      available: opponentPool.includes(usage.championId),
+    })),
+  };
 }
 
 /**

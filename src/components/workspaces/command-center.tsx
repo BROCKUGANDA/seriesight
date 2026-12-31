@@ -7,7 +7,10 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiClientError, apiFetch, apiPost } from "@/lib/api-client";
 import { useAppRoute } from "@/hooks/use-app-route";
 import { Panel, StatTile, ConfidenceBadge, EvidenceChip, FixtureBadge, EmptyState, SkeletonBlock, ErrorState } from "@/components/common/primitives";
+import { DashboardCardSkeleton } from "@/components/common/skeletons";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
+import { useAuthStore } from "@/store/auth";
+import { formatPct } from "@/domain/analytics/stats";
 import type { DraftSession, IngestionJob, Insight } from "@/domain/types";
 import { RadarGlyph, PickGlyph, SeriesGlyph, ImportGlyph, RiskGlyph } from "@/components/icons/seriesight-icons";
 
@@ -27,6 +30,7 @@ interface DashboardData {
   opponentTeams: { id: string; name: string; shortName: string }[];
   upcoming: { id: string; opponent: string; tournament: string; date: string; format: string; fearless: string }[];
   priorityInsights: (Insight & { opponentName: string })[];
+  recentAnalyses: { id: string; opponentName: string; insightCount: number; evidenceCount: number; generatedAt: string }[];
   recentSessions: DraftSession[];
   recentImports: IngestionJob[];
 }
@@ -35,6 +39,7 @@ export function CommandCenter() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<ApiClientError | null>(null);
   const setSelectedOpponent = useWorkspaceStore((s) => s.setSelectedOpponent);
+  const user = useAuthStore((s) => s.user);
   const [, navigate] = useAppRoute();
   const setActiveSession = useWorkspaceStore((s) => s.setActiveSession);
   const pushToast = useWorkspaceStore((s) => s.pushToast);
@@ -119,6 +124,9 @@ export function CommandCenter() {
               </h1>
               {data?.dataset.provider === "fixture" && <FixtureBadge />}
             </div>
+            <p className="mt-1 font-mono text-[11px] text-[var(--accent-cyan)]">
+              Welcome back, {user?.name ?? "coach"} · workspace {user?.workspaceId?.slice(0, 8) ?? "demo"} · {user?.kind === "coach" ? "private coach workspace" : "isolated fixture sandbox"}
+            </p>
             <p className="mt-1.5 max-w-xl text-sm text-[var(--text-secondary)]">
               Upcoming preparation:{" "}
               {data?.upcoming[0] ? (
@@ -151,10 +159,10 @@ export function CommandCenter() {
             <StatTile label="Games analyzed" value={data.dataset.gameCount} detail="with draft + result coverage" tone="accent" evidenceId={data.dataset.evidenceIds.gameCount} />
             <StatTile label="Opponents available" value={data.dataset.opponents} detail="fixture roster profiles" tone="violet" evidenceId={data.dataset.evidenceIds.opponents} />
             <StatTile label="Champion coverage" value={data.dataset.championCoverage} detail="distinct champions picked" evidenceId={data.dataset.evidenceIds.championCoverage} />
-            <StatTile label="Dataset freshness" value={data.dataset.freshness} detail="latest covered fixture game" evidenceId={data.dataset.evidenceIds.freshness} />
+            <StatTile label="Dataset freshness" value={data.dataset.freshness ?? "unavailable"} detail="latest covered fixture game" evidenceId={data.dataset.evidenceIds.freshness} />
           </>
         ) : (
-          Array.from({ length: 5 }).map((_, i) => <SkeletonBlock key={i} className="h-[86px]" />)
+          <DashboardCardSkeleton />
         )}
       </section>
 
@@ -173,15 +181,21 @@ export function CommandCenter() {
                   <article key={insight.id} className="game-card flex flex-col gap-2.5 rounded-lg p-4">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-violet)]">{insight.insightType.replace("-", " ")}</span>
-                      <ConfidenceBadge strength={insight.metric.strength} />
+                      <ConfidenceBadge strength={insight.metric.strength} sampleSize={insight.metric.sampleSize} />
                     </div>
                     <h3 className="text-sm font-medium leading-snug text-[var(--text-primary)]">{insight.title}</h3>
                     <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{insight.summary}</p>
+                    <p className="tnum font-mono text-[10px] text-[var(--text-muted)]">
+                      {formatPct(insight.metric.value)} · {insight.metric.numerator}/{insight.metric.denominator} · sample {insight.metric.sampleSize}
+                    </p>
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                       <span className="font-mono text-[10px] text-[var(--text-muted)]">
                         vs {insight.opponentName} · {insight.side} · {insight.patchContext}
                       </span>
-                      <EvidenceChip evidenceId={insight.evidenceId} compact />
+                      <span className="flex items-center gap-2">
+                        <button type="button" onClick={() => { setSelectedOpponent(insight.opponentTeamId); navigate("scouting"); }} className="min-h-[32px] text-[10px] font-medium text-[var(--accent-cyan)] hover:underline">Open analysis →</button>
+                        <EvidenceChip evidenceId={insight.evidenceId} compact />
+                      </span>
                     </div>
                   </article>
                 ))}
@@ -261,7 +275,7 @@ export function CommandCenter() {
               {activeSession && (
                 <div className="rounded-lg border border-[var(--accent-cyan)]/40 bg-[var(--accent-cyan)]/5 px-3 py-2 text-[11px] text-[var(--text-secondary)]">
                   Active session: <span className="font-medium text-[var(--text-primary)]">{activeSession.format} vs {activeSession.opponentTeamId}</span> · game {activeSession.currentGame} · {activeSession.games.filter((g) => g.status === "finalized").length}/{activeSession.games.length || 1} finalized
-                  <button type="button" onClick={() => navigate("draft")} className="ml-2 text-[var(--accent-cyan)] hover:underline">Continue in Draft Room →</button>
+                  <button type="button" onClick={() => { setActiveSession(activeSession); navigate("draft"); }} className="ml-2 text-[var(--accent-cyan)] hover:underline">Continue in Draft Room →</button>
                 </div>
               )}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -290,9 +304,17 @@ export function CommandCenter() {
       {/* E. Signal activity */}
       <Panel title="Signal activity" subtitle="Most recent completed imports, analyses and draft sessions">
         {data ? (
-          data.recentSessions.length > 0 || data.recentImports.length > 0 ? (
+          data.recentSessions.length > 0 || data.recentImports.length > 0 || data.recentAnalyses.length > 0 ? (
             <ul className="divide-y divide-[var(--border-subtle)]">
               {[
+                ...data.recentAnalyses.map((analysis) => ({
+                  key: `analysis-${analysis.id}`,
+                  time: analysis.generatedAt,
+                  badge: "analysis",
+                  tone: "live",
+                  label: `Opponent analysis · ${analysis.opponentName} · ${analysis.insightCount} insights`,
+                  meta: `${analysis.evidenceCount} evidence records`,
+                })),
                 ...data.recentSessions.map((s) => ({
                   key: `session-${s.id}`,
                   time: s.updatedAt,

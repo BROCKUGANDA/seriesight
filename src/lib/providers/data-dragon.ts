@@ -67,8 +67,12 @@ async function fetchDataDragonChampions(version: string): Promise<Map<string, Da
 }
 
 function mergeDataDragonMetadata(base: Champion[], entries: Map<string, DataDragonChampion>): Champion[] {
+  // Normalize by Riot numeric key when the display name/id casing differs, with
+  // lowercased id as the primary lookup.
+  const byKey = new Map<string, DataDragonChampion>();
+  for (const entry of entries.values()) byKey.set(entry.key, entry);
   return base.map((champion) => {
-    const entry = entries.get(champion.id.toLowerCase());
+    const entry = entries.get(champion.id.toLowerCase()) ?? byKey.get(String(champion.key));
     if (!entry) return champion;
     return {
       ...champion,
@@ -87,8 +91,9 @@ function mergeDataDragonMetadata(base: Champion[], entries: Map<string, DataDrag
  * - patch mismatch is reported, not silently accepted.
  */
 export async function resolveStaticData(matchPatch?: string, forceRefresh = false): Promise<StaticDataSnapshot> {
+  const cacheKey = `${CACHE_KEY}:${matchPatch ?? "latest"}`;
   if (!forceRefresh) {
-    const cached = staticDataCache.get(CACHE_KEY) as StaticDataSnapshot | undefined;
+    const cached = staticDataCache.get(cacheKey) as StaticDataSnapshot | undefined;
     if (cached) return withMatchWarning(cached, matchPatch);
   }
   const warnings: string[] = [];
@@ -98,9 +103,16 @@ export async function resolveStaticData(matchPatch?: string, forceRefresh = fals
   try {
     const versions = await fetchJson<string[]>(`${DATA_DRAGON_BASE}/api/versions.json`, STATIC_DATA_TIMEOUT_MS);
     if (Array.isArray(versions) && versions.length > 0) {
-      const discoveredVersion = versions[0];
+      // Prefer the patch explicitly requested by the match; fall back to the
+      // latest available metadata and warn when the major line differs.
+      const discoveredVersion = matchPatch
+        ? versions.find((v) => v === matchPatch || v.startsWith(`${matchPatch}.`) || v.startsWith(`${matchPatch.split(".")[0]}.`)) ?? versions[0]
+        : versions[0];
+      const versionCacheKey = `datadragon:champions:${discoveredVersion}`;
       try {
-        const entries = await fetchDataDragonChampions(discoveredVersion);
+        const cachedEntries = staticDataCache.get(versionCacheKey) as Map<string, DataDragonChampion> | undefined;
+        const entries = cachedEntries ?? (await fetchDataDragonChampions(discoveredVersion));
+        if (!cachedEntries) staticDataCache.set(versionCacheKey, entries, 60 * 60_000);
         champions = mergeDataDragonMetadata(CHAMPIONS, entries);
         version = discoveredVersion;
         source = "datadragon";
@@ -124,7 +136,7 @@ export async function resolveStaticData(matchPatch?: string, forceRefresh = fals
     fetchedAt: new Date().toISOString(),
     warnings,
   };
-  staticDataCache.set(CACHE_KEY, snapshot);
+  staticDataCache.set(cacheKey, snapshot);
   return withMatchWarning(snapshot, matchPatch);
 }
 

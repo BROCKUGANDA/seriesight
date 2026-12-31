@@ -14,26 +14,72 @@ import type {
 } from "@/domain/types";
 import { getChampion } from "@/fixtures/champions";
 import { compositionProfile, compositionScore, fitScore } from "./composition";
-import { pct100, wilsonInterval } from "./stats";
+import { pct100, recencyWeight, RECENCY_HALF_LIFE_DAYS, wilsonInterval } from "./stats";
 import type { ScoutingContext } from "./scouting-context";
 
-/** Configurable, documented component weights. */
-export const PICK_WEIGHTS = {
-  compFit: 0.3,
-  usage: 0.2,
-  matchupSupport: 0.15,
-  evidenceQuality: 0.15,
-  sideContext: 0.1,
-  flexibility: 0.1,
-} as const;
+/** Configurable, documented component weights. Override per request or via env config. */
+export interface PickWeights {
+  compFit: number;
+  usage: number;
+  opponentPriority: number;
+  matchupSupport: number;
+  evidenceQuality: number;
+  sideContext: number;
+  flexibility: number;
+  availability: number;
+}
 
-export const BAN_WEIGHTS = {
+export interface BanWeights {
+  opponentPriority: number;
+  crossGameTrend: number;
+  sideThreat: number;
+  evidenceQuality: number;
+  availability: number;
+}
+
+export interface RecommendationWeights {
+  pick: Partial<PickWeights>;
+  ban: Partial<BanWeights>;
+}
+
+export const PICK_WEIGHTS: PickWeights = {
+  compFit: 0.25,
+  usage: 0.15,
+  opponentPriority: 0.15,
+  matchupSupport: 0.1,
+  evidenceQuality: 0.1,
+  sideContext: 0.1,
+  flexibility: 0.05,
+  availability: 0.1,
+};
+
+export const BAN_WEIGHTS: BanWeights = {
   opponentPriority: 0.45,
   crossGameTrend: 0.15,
   sideThreat: 0.15,
   evidenceQuality: 0.15,
   availability: 0.1,
-} as const;
+};
+
+function sanitizeWeight(value: number, fallback: number): number {
+  return Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+export function resolveRecommendationWeights(override?: RecommendationWeights): { pick: PickWeights; ban: BanWeights } {
+  const pick = { ...PICK_WEIGHTS };
+  const ban = { ...BAN_WEIGHTS };
+  if (override?.pick) {
+    for (const key of Object.keys(pick) as (keyof PickWeights)[]) {
+      if (override.pick[key] !== undefined) pick[key] = sanitizeWeight(override.pick[key]!, PICK_WEIGHTS[key]);
+    }
+  }
+  if (override?.ban) {
+    for (const key of Object.keys(ban) as (keyof BanWeights)[]) {
+      if (override.ban[key] !== undefined) ban[key] = sanitizeWeight(override.ban[key]!, BAN_WEIGHTS[key]);
+    }
+  }
+  return { pick, ban };
+}
 
 export interface DraftAnalyticsInput {
   opponentCtx: ScoutingContext;
@@ -50,6 +96,12 @@ export interface DraftAnalyticsInput {
   opponentBans: string[];
   /** Available champions eligible for recommendations. */
   pool: Champion[];
+  /** Optional runtime weight overrides; default weights are documented in PICK_WEIGHTS/BAN_WEIGHTS. */
+  weights?: RecommendationWeights;
+  /** Recency half-life in days for weighted historical components. */
+  recencyHalfLifeDays?: number;
+  /** Reference ISO date for recency weighting (defaults to now). */
+  referenceDate?: string;
 }
 
 interface CandidateBase {
@@ -62,15 +114,36 @@ interface CandidateBase {
   risks: string[];
 }
 
-function evidenceQualityScore(sampleSize: number): { raw: number; note: string } {
+function evidenceQualityScore(sampleSize: number): { raw: number | null; note: string } {
   if (sampleSize >= 20) return { raw: 100, note: "Strong sample (>=20 observations)" };
   if (sampleSize >= 10) return { raw: 75, note: "Moderate sample (10–19 observations)" };
   if (sampleSize >= 5) return { raw: 50, note: "Small sample (5–9 observations) — interpret with care" };
+  if (sampleSize <= 0) return { raw: null, note: "No observations — excluded from evidence-quality component" };
   return { raw: 20, note: "Minimal sample (<5) — weak evidence" };
+}
+
+function recencyAdjustedPickRate(
+  ctx: ScoutingContext,
+  teamId: string,
+  championId: string,
+  halfLifeDays: number,
+  referenceDate: string,
+): { rate: number | null; weightedGames: number } {
+  let weightSum = 0;
+  let hitWeight = 0;
+  for (const game of ctx.eligibleGames) {
+    const weight = recencyWeight(game.startedAt, referenceDate, halfLifeDays);
+    weightSum += weight;
+    if (game.draft.picks.some((pick) => pick.teamId === teamId && pick.championId === championId)) hitWeight += weight;
+  }
+  return { rate: weightSum > 0 ? hitWeight / weightSum : null, weightedGames: weightSum };
 }
 
 function pickCandidates(input: DraftAnalyticsInput): CandidateBase[] {
   const { opponentCtx, ourCtx, ourPicks, pool } = input;
+  const weights = resolveRecommendationWeights(input.weights).pick;
+  const halfLife = input.recencyHalfLifeDays ?? RECENCY_HALF_LIFE_DAYS;
+  const referenceDate = input.referenceDate ?? new Date().toISOString();
   const out: CandidateBase[] = [];
   for (const champ of pool) {
     const oppUsage = opponentCtx.usageFor(champ.id);
@@ -84,9 +157,9 @@ function pickCandidates(input: DraftAnalyticsInput): CandidateBase[] {
     const fit = fitScore(ourPicks, champ.id);
     breakdown.push({
       component: "Composition fit",
-      weight: PICK_WEIGHTS.compFit,
+      weight: weights.compFit,
       raw: fit,
-      weighted: fit === null ? null : fit * PICK_WEIGHTS.compFit,
+      weighted: fit === null ? null : fit * weights.compFit,
       note:
         fit === null
           ? "No known trait data — excluded from fit"
@@ -95,16 +168,32 @@ function pickCandidates(input: DraftAnalyticsInput): CandidateBase[] {
             : "Lift on the weakest dimensions of the current comp",
     });
 
-    // 2. Our historical usage.
-    const usageRaw = ourUsage && ourUsage.eligibleGames > 0 ? (ourUsage.picks / ourUsage.eligibleGames) * 250 : null;
+    // 2. Our historical usage, recency-weighted (I4).
+    const ourWeighted = recencyAdjustedPickRate(ourCtx, input.ourCtx.teamId, champ.id, halfLife, referenceDate);
+    const usageRaw = ourWeighted.rate !== null ? ourWeighted.rate * 250 : null;
     breakdown.push({
       component: "Historical usage (our team)",
-      weight: PICK_WEIGHTS.usage,
+      weight: weights.usage,
       raw: usageRaw,
-      weighted: usageRaw === null ? null : Math.min(100, usageRaw) * PICK_WEIGHTS.usage,
-      note: ourUsage ? `${ourUsage.picks} picks / ${ourUsage.eligibleGames} eligible games` : "No recorded usage — champion unfamiliar to dataset",
+      weighted: usageRaw === null ? null : Math.min(100, usageRaw) * weights.usage,
+      note: ourUsage
+        ? `${ourUsage.picks} picks / ${ourUsage.eligibleGames} eligible games; recency-weighted ${Math.round((ourWeighted.rate ?? 0) * 100)}% (half-life ${halfLife}d)`
+        : "No recorded usage — champion unfamiliar to dataset",
     });
     if (ourUsage && ourUsage.picks >= 3) positive.push(`Played ${ourUsage.picks} times by our roster`);
+
+    // 2b. Opponent priority: how often the opponent picks this champion.
+    const oppWeighted = recencyAdjustedPickRate(opponentCtx, opponentCtx.teamId, champ.id, halfLife, referenceDate);
+    const oppPriorityRaw = oppWeighted.rate !== null ? Math.min(100, oppWeighted.rate * 220) : null;
+    breakdown.push({
+      component: "Opponent priority",
+      weight: weights.opponentPriority,
+      raw: oppPriorityRaw,
+      weighted: oppPriorityRaw === null ? null : oppPriorityRaw * weights.opponentPriority,
+      note: oppUsage
+        ? `${oppUsage.picks} picks / ${oppUsage.eligibleGames} opponent games; recency-weighted (half-life ${halfLife}d)`
+        : "No opponent history for this champion",
+    });
 
     // 3. Matchup support: observed uses vs this exact opponent.
     const vsOppGames = ourUsage?.gameIds.filter((id) => {
@@ -114,9 +203,9 @@ function pickCandidates(input: DraftAnalyticsInput): CandidateBase[] {
     const matchupRaw = vsOppGames > 0 ? Math.min(100, 45 + vsOppGames * 18) : null;
     breakdown.push({
       component: "Matchup support vs opponent",
-      weight: PICK_WEIGHTS.matchupSupport,
+      weight: weights.matchupSupport,
       raw: matchupRaw,
-      weighted: matchupRaw === null ? null : matchupRaw * PICK_WEIGHTS.matchupSupport,
+      weighted: matchupRaw === null ? null : matchupRaw * weights.matchupSupport,
       note: vsOppGames > 0 ? `${vsOppGames} dataset uses vs ${input.opponentCtx.teamId}` : "No direct dataset uses vs this opponent",
     });
 
@@ -125,9 +214,9 @@ function pickCandidates(input: DraftAnalyticsInput): CandidateBase[] {
     const eq = evidenceQualityScore(sampleSize);
     breakdown.push({
       component: "Evidence quality",
-      weight: PICK_WEIGHTS.evidenceQuality,
+      weight: weights.evidenceQuality,
       raw: eq.raw,
-      weighted: eq.raw * PICK_WEIGHTS.evidenceQuality,
+      weighted: eq.raw === null ? null : eq.raw * weights.evidenceQuality,
       note: eq.note,
     });
     if (sampleSize < 5) risks.push("Small sample size behind this score");
@@ -137,9 +226,9 @@ function pickCandidates(input: DraftAnalyticsInput): CandidateBase[] {
     const sideRaw = sideStats && sideStats.games > 0 ? (sideStats.picks / sideStats.games) * 200 : null;
     breakdown.push({
       component: "Side context",
-      weight: PICK_WEIGHTS.sideContext,
+      weight: weights.sideContext,
       raw: sideRaw,
-      weighted: sideRaw === null ? null : Math.min(100, sideRaw) * PICK_WEIGHTS.sideContext,
+      weighted: sideRaw === null ? null : Math.min(100, sideRaw) * weights.sideContext,
       note: sideStats ? `${sideStats.picks} picks on ${input.ourSide} in ${sideStats.games} games` : "No side-specific observations",
     });
 
@@ -147,12 +236,22 @@ function pickCandidates(input: DraftAnalyticsInput): CandidateBase[] {
     const flexRaw = 40 + champ.flexRoles.length * 30;
     breakdown.push({
       component: "Flexibility",
-      weight: PICK_WEIGHTS.flexibility,
+      weight: weights.flexibility,
       raw: flexRaw,
-      weighted: flexRaw * PICK_WEIGHTS.flexibility,
+      weighted: flexRaw * weights.flexibility,
       note: champ.flexRoles.length > 0 ? `Observed flex: ${[champ.primaryRole, ...champ.flexRoles].join("/")}` : `Single-role champion (${champ.primaryRole})`,
     });
     if (champ.flexRoles.length > 0) positive.push("Flex pick pressure across multiple roles");
+
+    // 7. Availability in the current pool/draft.
+    const availRaw = input.unavailableChampionIds.has(champ.id) ? 0 : 100;
+    breakdown.push({
+      component: "Availability",
+      weight: weights.availability,
+      raw: availRaw,
+      weighted: availRaw * weights.availability,
+      note: availRaw === 100 ? "Available in the configured pool" : "Unavailable in this game",
+    });
 
     const weighted = breakdown.filter((b) => b.weighted !== null);
     const totalWeight = weighted.reduce((s, b) => s + b.weight, 0);
@@ -165,6 +264,9 @@ function pickCandidates(input: DraftAnalyticsInput): CandidateBase[] {
 
 function banCandidates(input: DraftAnalyticsInput): CandidateBase[] {
   const { opponentCtx, pool } = input;
+  const weights = resolveRecommendationWeights(input.weights).ban;
+  const halfLife = input.recencyHalfLifeDays ?? RECENCY_HALF_LIFE_DAYS;
+  const referenceDate = input.referenceDate ?? new Date().toISOString();
   const out: CandidateBase[] = [];
   for (const champ of pool) {
     const oppUsage = opponentCtx.usageFor(champ.id);
@@ -176,14 +278,15 @@ function banCandidates(input: DraftAnalyticsInput): CandidateBase[] {
     const positive: string[] = [];
     const risks: string[] = [];
 
-    // 1. Opponent priority (pick rate when available).
-    const priorityRaw = oppUsage.eligibleGames > 0 ? (oppUsage.picks / oppUsage.eligibleGames) * 220 : null;
+    // 1. Opponent priority (recency-weighted pick rate when available).
+    const priorityWeighted = recencyAdjustedPickRate(opponentCtx, opponentCtx.teamId, champ.id, halfLife, referenceDate);
+    const priorityRaw = priorityWeighted.rate !== null ? priorityWeighted.rate * 220 : null;
     breakdown.push({
       component: "Opponent priority",
-      weight: BAN_WEIGHTS.opponentPriority,
+      weight: weights.opponentPriority,
       raw: priorityRaw,
-      weighted: priorityRaw === null ? null : Math.min(100, priorityRaw) * BAN_WEIGHTS.opponentPriority,
-      note: `${oppUsage.picks} picks / ${oppUsage.eligibleGames} eligible games (${Math.round((oppUsage.pickRate.value ?? 0) * 100)}%)`,
+      weighted: priorityRaw === null ? null : Math.min(100, priorityRaw) * weights.opponentPriority,
+      note: `${oppUsage.picks} picks / ${oppUsage.eligibleGames} eligible games (${Math.round((oppUsage.pickRate.value ?? 0) * 100)}%); recency-weighted (half-life ${halfLife}d)`,
     });
     if ((oppUsage.pickRate.value ?? 0) >= 0.4) positive.push("Picked in 40%+ of the opponent's eligible games");
     if (oppUsage.firstRotationPicks >= Math.ceil(oppUsage.picks / 2)) positive.push("Usually secured inside the first rotation");
@@ -194,9 +297,9 @@ function banCandidates(input: DraftAnalyticsInput): CandidateBase[] {
     const trendRaw = shift.length > 0 ? Math.min(100, laterPicks * 25) : null;
     breakdown.push({
       component: "Cross-game trend",
-      weight: BAN_WEIGHTS.crossGameTrend,
+      weight: weights.crossGameTrend,
       raw: trendRaw,
-      weighted: trendRaw === null ? null : trendRaw * BAN_WEIGHTS.crossGameTrend,
+      weighted: trendRaw === null ? null : trendRaw * weights.crossGameTrend,
       note: shift.length > 0 ? `${laterPicks} picks across games 2+` : "No multi-game series in filter",
     });
 
@@ -204,9 +307,9 @@ function banCandidates(input: DraftAnalyticsInput): CandidateBase[] {
     const threatRaw = oppUsage.winRate ? (oppUsage.winRate.value ?? 0) * 100 : null;
     breakdown.push({
       component: "Side threat (win rate when played)",
-      weight: BAN_WEIGHTS.sideThreat,
+      weight: weights.sideThreat,
       raw: threatRaw,
-      weighted: threatRaw === null ? null : threatRaw * BAN_WEIGHTS.sideThreat,
+      weighted: threatRaw === null ? null : threatRaw * weights.sideThreat,
       note: oppUsage.winRate ? `${oppUsage.wins}/${oppUsage.picks} wins when played` : "Fewer than 3 plays — win rate withheld",
     });
     if (threatRaw !== null && threatRaw >= 60) positive.push("Opponent wins 60%+ of games with it");
@@ -215,9 +318,9 @@ function banCandidates(input: DraftAnalyticsInput): CandidateBase[] {
     const eq = evidenceQualityScore(oppUsage.picks + oppUsage.bans);
     breakdown.push({
       component: "Evidence quality",
-      weight: BAN_WEIGHTS.evidenceQuality,
+      weight: weights.evidenceQuality,
       raw: eq.raw,
-      weighted: eq.raw * BAN_WEIGHTS.evidenceQuality,
+      weighted: eq.raw === null ? null : eq.raw * weights.evidenceQuality,
       note: eq.note,
     });
     if (oppUsage.picks + oppUsage.bans < 5) risks.push("Limited observations of this champion against the opponent");
@@ -226,9 +329,9 @@ function banCandidates(input: DraftAnalyticsInput): CandidateBase[] {
     const availRaw = input.unavailableChampionIds.has(champ.id) ? 0 : 100;
     breakdown.push({
       component: "Availability",
-      weight: BAN_WEIGHTS.availability,
+      weight: weights.availability,
       raw: availRaw,
-      weighted: availRaw * BAN_WEIGHTS.availability,
+      weighted: availRaw * weights.availability,
       note: availRaw === 100 ? "Still available in this game" : "Already unavailable in this game",
     });
 
@@ -299,13 +402,15 @@ function evidenceFor(
   denominator: number,
   gameIds: string[],
 ): ReturnType<ScoutingContext["ledger"]["addStat"]> {
+  const provider = ctx.dataset.provider;
   return ctx.ledger.addStat({
-    provider: "fixture",
-    sourceId: `fixture:${ctx.teamId}`,
+    provider,
+    sourceId: `${provider}:${ctx.dataset.datasetId}:${ctx.teamId}`,
     gameIds,
     tournamentId: ctx.filters.tournamentId ?? null,
     patch: ctx.filters.patch ?? null,
     stat: { definition, numerator, denominator, value: denominator > 0 ? numerator / denominator : null, confidence: denominator > 0 ? wilsonInterval(numerator, denominator) : null, sampleSize: denominator },
+    extraLimitations: [ctx.dataset.label, ...ctx.dataset.warnings],
   });
 }
 
@@ -331,7 +436,7 @@ export function recommend(input: DraftAnalyticsInput): DraftAnalyticsOutput {
             ),
           ]
         : [];
-      const ci = ourUsage && ourUsage.picks >= 3 ? wilsonInterval(ourUsage.wins, ourUsage.picks) : null;
+      const ci = ourUsage && ourUsage.picks >= 3 ? wilsonInterval(ourUsage.picks, ourUsage.eligibleGames) : null;
       const topComponents = [...cand.breakdown]
         .filter((b) => b.weighted !== null)
         .sort((a, b) => (b.weighted as number) - (a.weighted as number))
@@ -354,7 +459,7 @@ export function recommend(input: DraftAnalyticsInput): DraftAnalyticsOutput {
           .filter((c) => c.primaryRole === champ.primaryRole && c.id !== champ.id)
           .slice(0, 2)
           .map((c) => c.displayName),
-        dataProvenance: "fixture",
+        dataProvenance: input.ourCtx.dataset.provider,
       };
     });
 
@@ -397,7 +502,7 @@ export function recommend(input: DraftAnalyticsInput): DraftAnalyticsOutput {
           .filter((c) => c.id !== champ.id)
           .slice(0, 2)
           .map((c) => getChampion(c.id)?.displayName ?? c.id),
-        dataProvenance: "fixture",
+        dataProvenance: input.opponentCtx.dataset.provider,
       };
     });
 

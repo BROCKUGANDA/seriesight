@@ -244,7 +244,12 @@ export function DataSources() {
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5" aria-hidden="true">
                       {STAGES.map((s, i) => {
-                        const reached = STAGES.indexOf(job.stage) >= i && (job.status === "succeeded" || job.status === "running" || job.status === "partial");
+                        const stageIndex = STAGES.indexOf(job.stage);
+                        const reached = job.status === "succeeded"
+                          ? true
+                          : job.status === "failed"
+                            ? i < stageIndex
+                            : i <= stageIndex;
                         return (
                           <span key={s} className={`rounded px-1.5 py-0.5 font-mono text-[9px] ${reached ? "bg-[var(--accent-cyan)]/10 text-[var(--accent-cyan)]" : "bg-[var(--surface-1)] text-[var(--text-disabled)]"}`}>
                             {i + 1}. {s.replace(/_/g, " ")}

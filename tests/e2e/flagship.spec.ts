@@ -83,9 +83,43 @@ test("draft room creates a BO5, completes Game 1 and shows composition analysis"
   await page.getByRole("button", { name: /Lock (ban|pick)/ }).click();
   await expect(page.getByText("1/20 actions", { exact: false })).toBeVisible();
   await expect(page.getByText("Composition balance")).toBeVisible();
+  await expect(page.getByText("Role coverage:")).toBeVisible();
+
+  await page.getByRole("button", { name: "Save draft session" }).click();
+  await expect(page.getByText(/Saved v\d+ ·/)).toBeVisible({ timeout: 20_000 });
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Draft Room" })).toBeVisible();
+  await page.getByRole("button", { name: /Resume session/ }).first().click();
+  await expect(page.getByText("1/20 actions", { exact: false })).toBeVisible({ timeout: 20_000 });
 
   await completeCurrentGameViaUi(page);
   await expect(page.getByRole("button", { name: /Start Game 2/ })).toBeVisible();
+});
+
+test("series lab previews the next game and can reset the series", async ({ page }) => {
+  test.setTimeout(180_000);
+  await enterFixtureDemo(page);
+  await page.goto("/series-lab");
+  await expect(page.getByRole("heading", { name: "Series Lab" })).toBeVisible();
+  await page.getByRole("button", { name: "Create series board" }).click();
+  await expect(page.getByRole("heading", { name: "Series board" })).toBeVisible({ timeout: 20_000 });
+
+  await page.locator('#primary-navigation a[href="/draft"]').first().click();
+  await expect(page.getByRole("heading", { name: "Draft Room" })).toBeVisible();
+  await completeCurrentGameViaUi(page);
+
+  await page.locator('#primary-navigation a[href="/series-lab"]').first().click();
+  await expect(page.getByRole("heading", { name: "Series Lab" })).toBeVisible();
+  await expect(page.getByText("Game 2 preview")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Opponent tendencies under reduced pool")).toBeVisible();
+  await expect(page.getByText("Recomputed alternatives")).toBeVisible();
+  await expect(page.getByText(/Opponent picks ·/).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Reset series" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Reset series" }).click();
+  await expect(page.getByText("Game 2 preview")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Series board" })).toBeVisible();
 });
 
 test("draft room carries Hard Fearless restrictions into Game 2 and Game 3", async ({ page }) => {
@@ -170,9 +204,14 @@ test("normal and demo users cannot access admin routes", async ({ page }) => {
 
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/dashboard\?access=admin_required/);
+  await expect(page.getByText("Access denied — administrator access is required")).toBeVisible();
   const api = await page.request.get("/api/admin/overview");
   expect(api.status()).toBe(403);
   expect((await api.json()).error.code).toBe("ACCESS_DENIED");
+  await page.goto("/access-denied");
+  await expect(page.getByText("403")).toBeVisible();
+  await page.goto("/service-unavailable");
+  await expect(page.getByText("503")).toBeVisible();
 });
 
 test("reduced motion renders the SVG Series Core fallback", async ({ page }) => {

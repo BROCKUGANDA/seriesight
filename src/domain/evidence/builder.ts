@@ -67,7 +67,7 @@ export function buildEvidence(input: EvidenceInput): EvidenceRecord {
     confidenceLower: input.stat.confidence?.lower ?? null,
     confidenceUpper: input.stat.confidence?.upper ?? null,
     analysisVersion: ANALYSIS_VERSION,
-    limitations: [...(input.extraLimitations ?? []), ...FIXTURE_LIMITATIONS].slice(0, 6),
+    limitations: [...(input.extraLimitations ?? []), ...(input.provider === "fixture" ? FIXTURE_LIMITATIONS : [])].slice(0, 6),
   };
 }
 

@@ -20,6 +20,7 @@ vi.mock("@/lib/db", () => ({ db: {
   authSessionRecord: { findUnique: vi.fn(async ({ where }: { where: { tokenHash: string } }) => sessions.get(where.tokenHash) ?? null) },
   authUserRecord: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id, workspaceId: where.id, name: "Test coach", email: "test@example.invalid" })) },
   draftSessionRecord: { findMany: vi.fn(async () => []) },
+  ingestionJobRecord: { findMany: vi.fn(async () => []) },
   organizationMemberRecord: { findFirst: vi.fn(async ({ where }: { where: { userId: string } }) => ({ role: "owner", organizationId: `org-${where.userId}` })) },
   dataSourceConnectionRecord: {
   upsert: vi.fn(async ({ create, update }: { create: { provider: string; metadataJson: string }; update: { metadataJson: string } }) => records.set(create.provider, { ...create, ...update })),
@@ -100,7 +101,8 @@ describe("workspace-selected GRID analytics", () => {
       expect(macro.gamesAnalyzed).toBe(3);
       expect(macro.excludedGames).toHaveLength(3);
       expect(macro.modules.find((m) => m.id === "duration")?.stat?.value).toBe(1800);
-      expect(macro.modules.filter((m) => m.id !== "duration").every((m) => m.status === "unavailable")).toBe(true);
+      expect(macro.modules.find((m) => m.id === "performance-over-time")?.status).toBe("available");
+      expect(macro.modules.filter((m) => !["duration", "performance-over-time"].includes(m.id)).every((m) => m.status === "unavailable")).toBe(true);
     }));
   });
 

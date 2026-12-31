@@ -19,7 +19,7 @@ Visit **https://seriesight.aiazimara.com/signin** and click **Enter fixture demo
 
 The demo answers opponent tendency and later-game Fearless availability questions using clearly labelled deterministic fixtures. Recommendation scores remain explainable heuristics, **not predicted win rates**. The separate win-probability model requires imported real outcomes, chronological training/calibration/test sets, and stage-specific quality checks; it abstains without sufficient validated data. See [model methodology](docs/WIN_PROBABILITY.md). Official GRID access is optional and server-side; the fixture experience remains reproducible without a key.
 
-**Coach accounts:** use **Have an invitation? Create account** with the operator's invitation code, email, and a password of at least 12 characters. Accounts own separate draft workspaces. Configure `AUTH_INVITE_CODE` privately on the server to enable registration; never publish it in this README. There is no email verification or password-recovery service yet. Judge access remains available without the invitation.
+**Coach accounts:** use **Have an invitation? Create account** with the operator's invitation code, email, and a password of at least 12 characters. Accounts own separate draft workspaces. Configure `AUTH_INVITE_CODE` privately on the server to enable registration; never publish it in this README. Email verification and password recovery are wired through Resend when `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` are configured (`REQUIRE_EMAIL_VERIFICATION=false` keeps production registration available without mail delivery). Judge access remains available without the invitation.
 
 Reproduce locally with Bun 1.x: `bun install --frozen-lockfile`, `bun run db:generate`, `bunx prisma db push`, then `bun run dev`. Open `http://localhost:3000/signin`. Run `bun run test`, `bun run typecheck`, `bun run lint`, `bun run build`, and `bun run test:e2e` (Playwright flagship journeys; set `PW_CHANNEL=msedge` to use the local Edge channel) separately for cross-platform verification. See [the VPS runbook](docs/VPS_DEPLOY.md) for block-storage deployment and persistent PostgreSQL verification.
 
@@ -31,9 +31,9 @@ Run `node scripts/judge-smoke.mjs https://seriesight.aiazimara.com` for API chec
 |---|---|---|
 | Command Center | `/dashboard` | Fixture-derived metrics with evidence links, priority scouting notes, draft preparation |
 | Opponent Intelligence | `/scouting` | Team directory, tournament/patch/side/game filters, pick/ban frequency with Wilson 95% intervals, engine-detected tendencies, observed-fact vs interpretation briefs, player pools |
-| Macro Atlas | `/macro` | Six objective modules + an explicitly **unavailable** economy module, configurable interval breakdowns, clickable per-game event timeline |
-| Draft Room | `/draft` | BO1/BO3/BO5, built-in or custom tournament sequences, configurable champion pools, Hard/Soft/Standard Fearless, role assignment, undo/redo/reset, optimistic-concurrency version stamps, transparent 0-100 recommendation scores |
-| Series Lab | `/series-lab` | Five-game series board, Fearless restriction ledger, pool tracking, counterfactual pick-swap simulator, series strategy map |
+| Macro Atlas | `/macro` | Ten analytical modules (first dragon/herald/baron/turret, early kills, objective sequence, game duration, side-specific patterns, performance over time, explicit **unavailable** economy), configurable interval breakdowns over the full timeline, clickable per-game event timeline |
+| Draft Room | `/draft` | BO1/BO3/BO5, built-in or custom tournament sequences with configurable pick/ban restrictions and reset timing, configurable champion pools, Hard/Soft/Standard Fearless, player+role assignment, explicit save/resume, undo/redo/reset, optimistic-concurrency version stamps, transparent configurable 0-100 recommendation scores with recency weighting |
+| Series Lab | `/series-lab` | Five-game series board, per-team restriction ledger including bans, next-game preview (reduced-pool opponent tendencies, role pools, recomputed alternatives), counterfactual pick-swap simulator, persisted decision tree, series reset, strategy map |
 | Evidence Ledger | `/evidence` | Every statistic resolves to a deterministic evidence record (provenance, numerator/denominator, CI, limitations) |
 | Data Sources | `/data-sources` | GRID connection panel with the full status catalogue, circuit breaker, static-data adapter status, six-stage import pipeline, labelled fixture dataset |
 | Workspace Settings | `/settings` | Role policy, haptics preference, reduced-motion status, data-retention and licensing boundaries |
@@ -90,11 +90,11 @@ bun run db:migrate:pg                           # every deploy: prisma migrate d
 
 ## Readiness and commercial deployment
 
-Seriesight has invite-based coach authentication, salted password hashes, expiring/revocable server sessions, same-origin mutation checks, database-backed sign-in throttling and API rate limiting, real database-aware health checks, versioned PostgreSQL migrations, structured JSON logs, draft workspace ownership checks, and a multi-team foundation with organizations, memberships, roles, invitations and workspace switching. The production Compose stack runs a non-root, capability-dropped app with an app health check, log rotation, a trusted-proxy-aware client key, and the background integration scheduler disabled. Integration events, endpoints and notifications now carry a tenant id; the management APIs stay disabled until their full authorization surface is reviewed. Playbook, player notes, VOD and practice tools remain illustrative, memory-only tools that reset on account changes; only draft workflows are persisted privately.
+Seriesight has invite-based coach authentication, salted password hashes, expiring/revocable server sessions, same-origin mutation checks, database-backed sign-in throttling and API rate limiting, real database-aware health checks, versioned PostgreSQL migrations, structured JSON logs, workspace ownership checks, role-based admin middleware, and a multi-team foundation with organizations, memberships, roles, invitations and workspace switching. Playbook, player, VOD, practice, report and scenario artifacts persist per workspace via Prisma; ingestion jobs are workspace-scoped rows that survive restarts.
 
-Phase 2 adds email verification and password recovery through Resend, owner/coach enforcement on billing mutations, tenant-scoped payment history, signed operational alerting, role-aware UI gating for import and invitation actions, and an executable backup-restore drill script. Billing APIs are now available to authorized workspace owners; integration management APIs remain opt-in until webhook egress and inbound adapter authorization are reviewed.
+Phase 2 adds email verification and password recovery through Resend, owner/coach enforcement on billing mutations, tenant-scoped payment history, signed operational alerting, role-aware UI gating for import and invitation actions, and an executable backup-restore drill script. Integration management APIs are enabled by default with SSRF-safe webhook delivery (HTTPS + DNS/IP private-range blocking) and can be disabled with `INTEGRATION_APIS_ENABLED=false`.
 
-Before public launch, complete an independent security review, configure transactional email and alerting secrets, perform the backup-restore drill on the production volume, and enable integration APIs only after egress review. Any use of GRID data remains subject to applicable GRID data terms; the source code is licensed under Apache-2.0. See [`docs/SECURITY.md`](docs/SECURITY.md) and [`LICENSE`](LICENSE).
+Before public launch, complete an independent security review, configure transactional email and alerting secrets, perform the backup-restore drill on the production volume, and review outbound webhook destinations before enabling the Integration Hub for external consumers. Any use of GRID data remains subject to applicable GRID data terms; the source code is licensed under Apache-2.0. See [`docs/SECURITY.md`](docs/SECURITY.md) and [`LICENSE`](LICENSE).
 
 ## Branches & release automation
 
@@ -149,6 +149,8 @@ Experimental payment endpoints are omitted from this user-facing API list. They 
 
 ## Documentation
 
+- [`docs/PRD.md`](docs/PRD.md) — product requirements document (authoritative scope)
+- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — brand, tokens, typography, motion, loaders, 3D and accessibility
 - [`docs/JUDGING.md`](docs/JUDGING.md) — criteria-to-evidence map for judges
 - [`docs/PITCH.md`](docs/PITCH.md) — one-liner, 60-second and two-minute pitch
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — layers, data flow, folder map

@@ -28,10 +28,14 @@ export interface EngineOptions {
   ourSide: Side;
   /** Picks from earlier games of the series, keyed by team id. */
   priorPicksByTeam: Record<string, string[]>;
+  /** Bans from earlier games of the series, keyed by team id (tracked separately). */
+  priorBansByTeam?: Record<string, string[]>;
   /** Configured champion pool for the workspace (ids). */
   pool: string[];
   /** Game number within the session (1-based). */
   gameNumber: number;
+  /** Session-level state version stamped on generated action events. */
+  stateVersion?: number;
 }
 
 export interface DraftTurn {
@@ -97,25 +101,36 @@ export function currentTurn(state: DraftGameState, ruleset: DraftRuleset): Draft
 export function fearlessRestrictionsFor(
   side: Side,
   teamId: string,
-  opts: Pick<EngineOptions, "priorPicksByTeam" | "ruleset">,
+  opts: Pick<EngineOptions, "priorPicksByTeam" | "priorBansByTeam" | "ruleset">,
 ): Map<string, UnavailabilityReason> {
   const map = new Map<string, UnavailabilityReason>();
-  const mode = opts.ruleset.mode;
-  if (mode === "none") return map;
-  const scope = opts.ruleset.restrictionsScope;
-  const source = (tid: string) => opts.priorPicksByTeam[tid] ?? [];
+  const ruleset = opts.ruleset;
+  const mode = ruleset.mode;
+  // Custom rulesets can reset restrictions every game, or disable prior-pick/
+  // prior-ban restriction independently while keeping the Fearless mode label.
+  if (mode === "none" || ruleset.restrictionsReset === "per_game") return map;
+  const scope = ruleset.restrictionsScope;
   const include =
     mode === "hard"
       ? () => true
       : (tid: string) => (scope === "both" ? true : tid === teamId);
-  for (const [tid, picks] of Object.entries(opts.priorPicksByTeam)) {
-    if (!include(tid)) continue;
-    for (const champId of source(tid)) {
-      if (!map.has(champId)) {
-        map.set(champId, { kind: "fearless", mode, via: tid === teamId ? "our earlier pick" : `${tid}'s earlier pick` });
+  const applySource = (source: Record<string, string[]> | undefined, noun: "pick" | "ban") => {
+    if (!source) return;
+    for (const [tid, champIds] of Object.entries(source)) {
+      if (!include(tid)) continue;
+      for (const champId of champIds) {
+        if (!map.has(champId)) {
+          map.set(champId, {
+            kind: "fearless",
+            mode,
+            via: tid === teamId ? `our earlier ${noun}` : `${tid}'s earlier ${noun}`,
+          });
+        }
       }
     }
-  }
+  };
+  if (ruleset.restrictPicks !== false) applySource(opts.priorPicksByTeam, "pick");
+  if (ruleset.restrictBans === true) applySource(opts.priorBansByTeam, "ban");
   return map;
 }
 
@@ -220,7 +235,7 @@ export function applyAction(state: DraftGameState, input: ApplyInput, opts: Engi
         : r.kind === "pick"
           ? `already picked in this game (${r.side} side)`
           : r.kind === "fearless"
-            ? `${r.mode === "hard" ? "Hard Fearless" : "Soft Fearless"} restriction — locked via ${r.via} earlier in the series`
+            ? `${r.mode === "hard" ? "Hard Fearless" : "Soft Fearless"} restriction — locked via ${r.via} in the series`
             : "outside the configured pool";
     throw ERRORS.restrictedChampion(champ.displayName, reason);
   }
@@ -240,13 +255,14 @@ export function applyAction(state: DraftGameState, input: ApplyInput, opts: Engi
     order: next.actions.length + 1,
     type: input.type,
     side: actingSide,
+    teamId: actingTeam,
     championId: input.championId,
     playerId: input.playerId ?? null,
     role: input.role ?? null,
     phase: turn.phase,
     actor: input.actor,
     createdAt: new Date().toISOString(),
-    priorStateVersion: state.currentVersion,
+    priorStateVersion: opts.stateVersion ?? state.currentVersion,
   };
 
   const bucket = actingSide === "BLUE" ? next.blue : next.red;
@@ -389,5 +405,13 @@ export function picksByTeam(state: DraftGameState): Record<string, string[]> {
   return {
     [state.blue.teamId]: state.blue.picks.map((p) => p.championId),
     [state.red.teamId]: state.red.picks.map((p) => p.championId),
+  };
+}
+
+/** Champion ids banned by each team in this game (separate from picks). */
+export function bansByTeam(state: DraftGameState): Record<string, string[]> {
+  return {
+    [state.blue.teamId]: state.blue.bans.filter((b): b is string => b !== null),
+    [state.red.teamId]: state.red.bans.filter((b): b is string => b !== null),
   };
 }

@@ -5,6 +5,8 @@
 import type { Game, MetricStat } from "@/domain/types";
 import { ScoutingContext, analyticsDataset, datasetTeams, type ScoutingFilters } from "@/domain/analytics/scouting-context";
 import { DEFAULT_INTERVALS } from "@/domain/analytics/macro";
+import { firstDragonRate } from "@/domain/analytics/macro";
+import { rateStat } from "@/domain/analytics/stats";
 import { ERRORS } from "@/domain/errors";
 import { STANDARD_PATTERNS, topSequences, type SequenceMatch } from "@/domain/macro/sequences";
 
@@ -16,6 +18,7 @@ export interface MacroModule {
   unavailableReason?: string;
   stat: MetricStat | null;
   supportingStat?: MetricStat | null;
+  supportingLabel?: string;
   gameIds: string[];
   patchDistribution: Record<string, number>;
 }
@@ -41,11 +44,12 @@ export interface MacroAnalysis {
     redTeamId: string;
     events: { id: string; type: string; timestampSec: number; teamId: string | null; value?: number }[];
   }[];
+  scope: { tournamentId: string | null; patch: string | null; side: string; fromDate: string | null; toDate: string | null; gameNumber: number | null };
   evidenceCount: number;
 }
 
 function toTimeline(games: Game[]): MacroAnalysis["timeline"] {
-  return games.slice(0, 12).map((g) => ({
+  return games.map((g) => ({
     gameId: g.id,
     gameNumber: g.gameNumber,
     seriesId: g.seriesId,
@@ -71,6 +75,32 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
       .map((event) => ({ gameId: game.gameId, type: event.type, at: event.timestampSec * 1000 })),
   );
   const sequences = topSequences(teamEvents, STANDARD_PATTERNS, 2);
+  const objectiveGames = games.filter((g) => g.coverage.objectives);
+  const sequenceGameIds = new Set(sequences.flatMap((sequence) => sequence.gameIds));
+  const sequenceStat = rateStat({
+    definition: "repeated_objective_sequence_rate (objective-covered games matching at least one documented sequence, min 2 occurrences)",
+    numerator: sequenceGameIds.size,
+    denominator: objectiveGames.length,
+  });
+  const blueGames = games.filter((g) => g.blueTeamId === teamId);
+  const redGames = games.filter((g) => g.redTeamId === teamId);
+  const blueFirst = firstDragonRate(blueGames, teamId);
+  const redFirst = firstDragonRate(redGames, teamId);
+  const sideDenominator = blueFirst.stat.denominator + redFirst.stat.denominator;
+  const blueStronger = (blueFirst.stat.value ?? -1) >= (redFirst.stat.value ?? -1);
+  const strongerSide = blueStronger ? "BLUE" : "RED";
+  const strongerStat = blueStronger ? blueFirst.stat : redFirst.stat;
+  const weakerStat = blueStronger ? redFirst.stat : blueFirst.stat;
+  const chronological = [...ctx.draftGames]
+    .filter((g) => g.coverage.draft && g.winnerTeamId !== null)
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const half = Math.ceil(chronological.length / 2);
+  const earlierGames = chronological.slice(0, chronological.length - half);
+  const recentGames = chronological.slice(chronological.length - half);
+  const winRateFor = (list: { winnerTeamId: string | null }[], label: string) =>
+    rateStat({ definition: `team_win_rate_${label} (games analyzed)`, numerator: list.filter((g) => g.winnerTeamId === teamId).length, denominator: list.length });
+  const recentWinRate = winRateFor(recentGames, "recent_half");
+  const earlierWinRate = winRateFor(earlierGames, "earlier_half");
 
   const modules: MacroModule[] = [
     {
@@ -114,6 +144,16 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
       patchDistribution: patchDist,
     },
     {
+      id: "objective-sequence",
+      title: "Objective sequence",
+      description: "Share of objective-covered games containing at least one documented repeated event sequence (minimum 2 occurrences).",
+      status: sequenceStat.denominator > 0 ? "available" : "unavailable",
+      unavailableReason: sequenceStat.denominator === 0 ? "No objective-covered games in this filter." : undefined,
+      stat: sequenceStat.denominator > 0 ? sequenceStat : null,
+      gameIds: [...sequenceGameIds],
+      patchDistribution: patchDist,
+    },
+    {
       id: "early-kills",
       title: "Early-game kill pattern",
       description: "Kills before 15:00 for the team and its opponents across eligible games.",
@@ -122,6 +162,30 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
       stat: m.earlyKills.stat.denominator > 0 ? m.earlyKills.stat : null,
       supportingStat: m.earlyKills.opponentStat,
       gameIds: m.earlyKills.gameIds,
+      patchDistribution: patchDist,
+    },
+    {
+      id: "side-macro",
+      title: "Side-specific macro patterns",
+      description: `First-dragon rate split by side — Blue ${blueFirst.stat.numerator}/${blueFirst.stat.denominator}, Red ${redFirst.stat.numerator}/${redFirst.stat.denominator}. Stronger side: ${strongerSide}.`,
+      status: sideDenominator > 0 ? "available" : "unavailable",
+      unavailableReason: sideDenominator === 0 ? "No side-specific objective coverage in this filter." : undefined,
+      stat: sideDenominator > 0 ? strongerStat : null,
+      supportingStat: sideDenominator > 0 ? weakerStat : null,
+      supportingLabel: strongerSide === "BLUE" ? "Red side" : "Blue side",
+      gameIds: (blueStronger ? blueGames : redGames).map((g) => g.id),
+      patchDistribution: patchDist,
+    },
+    {
+      id: "performance-over-time",
+      title: "Team performance over time",
+      description: "Win rate in the most recent half of the filtered games, compared with the earlier half.",
+      status: recentWinRate.denominator > 0 ? "available" : "unavailable",
+      unavailableReason: recentWinRate.denominator === 0 ? "No completed games in this filter." : undefined,
+      stat: recentWinRate.denominator > 0 ? recentWinRate : null,
+      supportingStat: earlierWinRate.denominator > 0 ? earlierWinRate : null,
+      supportingLabel: "Earlier half",
+      gameIds: chronological.map((g) => g.id),
       patchDistribution: patchDist,
     },
     {
@@ -158,6 +222,14 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
     intervals: m.intervals,
     sequences,
     timeline,
+    scope: {
+      tournamentId: filters.tournamentId ?? null,
+      patch: filters.patch ?? null,
+      side: filters.side ?? "both",
+      fromDate: filters.fromDate ?? null,
+      toDate: filters.toDate ?? null,
+      gameNumber: filters.gameNumber ?? null,
+    },
     evidenceCount: ctx.ledger.size(),
   };
 }

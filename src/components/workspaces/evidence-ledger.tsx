@@ -11,6 +11,7 @@ import { Panel, EmptyState, SkeletonBlock, ErrorState } from "@/components/commo
 import { useWorkspaceStore } from "@/store/workspace";
 import type { EvidenceRecord } from "@/domain/types";
 import { formatPct } from "@/domain/analytics/stats";
+import { EvidenceRowsSkeleton } from "@/components/common/skeletons";
 import { EvidenceGraphView } from "@/components/workspaces/evidence-graph";
 
 export function EvidenceLedger() {
@@ -89,11 +90,12 @@ export function EvidenceLedger() {
       ) : error ? (
         <ErrorState code={error.code} message={error.message} recovery={error.recovery} retryable={error.retryable} onRetry={load} />
       ) : !records ? (
-        <div className="flex flex-col gap-2">{Array.from({ length: 6 }).map((_, i) => <SkeletonBlock key={i} className="h-14" />)}</div>
+        <EvidenceRowsSkeleton />
       ) : filtered.length === 0 ? (
         <EmptyState
           title="No evidence matches"
           message="No evidence records match this filter. Evidence is generated as scouting and macro analyses run — visit Opponent Intelligence or Macro Atlas to produce more."
+          action={<a href="/scouting" className="inline-flex min-h-[44px] items-center rounded-md border border-[var(--border-active)] px-3 text-xs font-medium text-[var(--text-primary)]">Open Opponent Intelligence</a>}
         />
       ) : (
         <Panel title="Evidence records" subtitle="Deterministic ids — identical inputs always resolve to the same record">

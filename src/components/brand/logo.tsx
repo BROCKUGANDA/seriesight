@@ -1,7 +1,7 @@
 /**
  * Seriesight brand identity — original vector assets (PRD E2).
  * Five vertical signal marks passing through a central aperture.
- * Warm paper, graphite, lime and muted violet palette.
+ * New Year arena palette: midnight, electric cyan, cobalt and violet.
  * No third-party logos (Cloud9 / Riot / JetBrains) are used anywhere here.
  */
 export function SeriesightSymbol({ size = 28, mono = false }: { size?: number; mono?: boolean }) {
@@ -34,6 +34,18 @@ export function SeriesightSymbol({ size = 28, mono = false }: { size?: number; m
       {/* central opening */}
       <circle cx="16" cy="16" r="2.1" fill="var(--bg-void)" stroke={mono ? "currentColor" : "var(--accent-cyan)"} strokeWidth="1.2" />
     </svg>
+  );
+}
+
+export function SeriesightStacked({ size = 44 }: { size?: number }) {
+  return (
+    <span className="inline-flex flex-col items-center gap-2 select-none">
+      <SeriesightSymbol size={size} />
+      <span className="flex flex-col items-center leading-none">
+        <span className="signal-text text-[15px] font-extrabold tracking-[0.16em]">Seriesight</span>
+        <span className="mt-1 text-[10px] tracking-[0.32em] text-[var(--text-muted)] uppercase">The series, in focus</span>
+      </span>
+    </span>
   );
 }
 

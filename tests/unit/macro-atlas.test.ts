@@ -71,6 +71,12 @@ describe("gameDuration", () => {
 describe("macro analysis sequences", () => {
   it("derives strategic sequences from the real fixture timeline only", async () => {
     const analysis = await getMacroAnalysis("NVX", {});
+    expect(analysis.modules).toHaveLength(10);
+    expect(analysis.modules.map((m) => m.id)).toEqual(expect.arrayContaining([
+      "first-dragon", "herald-control", "baron-control", "first-turret", "objective-sequence",
+      "early-kills", "side-macro", "performance-over-time", "duration", "economy",
+    ]));
+    expect(analysis.scope).toBeTruthy();
     expect(Array.isArray(analysis.sequences)).toBe(true);
     expect(analysis.sequences.length).toBeGreaterThan(0);
     const timelineGameIds = new Set(analysis.timeline.map((game) => game.gameId));

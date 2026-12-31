@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { handler, ok } from "@/lib/api/respond";
+import { handler, ok, parseBody } from "@/lib/api/respond";
 import { requireCoach } from "@/lib/auth";
 import { inviteMember, listMembers, removeMember } from "@/services/organizations";
 import { z } from "zod";
@@ -28,10 +28,7 @@ export const GET = handler(async (req: NextRequest, { params }: Context) => {
 export const POST = handler(async (req: NextRequest, { params }: Context) => {
   const identity = requireCoach();
   const { organizationId } = await params;
-  const raw = await req.json().catch(() => ({}));
-  const body = raw && typeof raw === "object" && "action" in raw && raw.action === "remove"
-    ? removeSchema.parse(raw)
-    : inviteSchema.parse(raw);
+  const body = await parseBody(req, z.discriminatedUnion("action", [inviteSchema, removeSchema]));
   if (body.action === "remove") {
     await removeMember(identity.userId!, organizationId, body.userId);
     return ok({ removed: true }, req);

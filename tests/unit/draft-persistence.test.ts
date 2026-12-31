@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { AuthenticatedRequest as NextRequest } from "../helpers/auth";
 import { db } from "@/lib/db";
 import { AppError } from "@/domain/errors";
-import { createSession, applyDraftAction, getSession, resetGame, DEFAULT_POOL } from "@/services/draft";
+import { createSession, applyDraftAction, assignPickRole, getSession, resetGame, resetSeries, DEFAULT_POOL } from "@/services/draft";
 import { POST as actionsPOST } from "@/app/api/draft/sessions/[sessionId]/actions/route";
 import { POST as finalizePOST } from "@/app/api/draft/sessions/[sessionId]/finalize/route";
 import { POST as nextGamePOST } from "@/app/api/draft/sessions/[sessionId]/next-game/route";
@@ -165,6 +165,41 @@ describe("draft persistence compare-and-swap", () => {
     ]);
     expect(persisted.stateVersion).toBe(2);
     expect(auditCount).toBe(1);
+  });
+
+  it("preserves an assigned player when only the role changes", async () => {
+    const customSequence = [
+      { order: 1, type: "ban" as const, side: "BLUE" as const, phase: "BAN_PHASE_1" as const },
+      { order: 2, type: "ban" as const, side: "RED" as const, phase: "BAN_PHASE_1" as const },
+      { order: 3, type: "pick" as const, side: "BLUE" as const, phase: "PICK_PHASE_1" as const },
+      { order: 4, type: "pick" as const, side: "RED" as const, phase: "PICK_PHASE_1" as const },
+    ];
+    const session = await createSession({ opponentTeamId: "NVX", format: "BO3", rulesetId: "custom", customSequence, modeOverride: "none" });
+    createdSessionIds.push(session.id);
+    let current = session;
+    current = (await applyDraftAction(session.id, { type: "ban", championId: "kalista", expectedStateVersion: current.stateVersion })).session;
+    current = (await applyDraftAction(session.id, { type: "ban", championId: "azir", expectedStateVersion: current.stateVersion })).session;
+    current = (await applyDraftAction(session.id, { type: "pick", championId: "aatrox", role: "TOP", playerId: "p-top", expectedStateVersion: current.stateVersion })).session;
+    current = (await applyDraftAction(session.id, { type: "pick", championId: "ksante", role: "TOP", expectedStateVersion: current.stateVersion })).session;
+    const roleOnly = await assignPickRole(session.id, { side: "BLUE", pickIndex: 0, role: "TOP", expectedStateVersion: current.stateVersion });
+    expect(roleOnly.session.games[0].blue.picks[0]).toMatchObject({ championId: "aatrox", role: "TOP", playerId: "p-top" });
+    // The audit event carries the team on the clock and the session version.
+    const audit = await db.draftActionRecord.findFirstOrThrow({ where: { sessionId: session.id, order: 3 } });
+    expect(audit.teamId).toBe("SGT");
+    expect(audit.priorStateVersion).toBe(3);
+  });
+
+  it("resets an entire series board back to an empty Game 1", async () => {
+    const session = await createSession({ opponentTeamId: "NVX", format: "BO5", rulesetId: "std-bo5" });
+    createdSessionIds.push(session.id);
+    const acted = await applyDraftAction(session.id, { type: "ban", championId: "kalista", expectedStateVersion: 1 });
+    const reset = await resetSeries(session.id, acted.session.stateVersion);
+    expect(reset.session.games).toHaveLength(1);
+    expect(reset.session.games[0].gameNumber).toBe(1);
+    expect(reset.session.games[0].actions).toHaveLength(0);
+    expect(reset.session.currentGame).toBe(1);
+    expect(reset.session.status).toBe("active");
+    expect(reset.session.stateVersion).toBe(acted.session.stateVersion + 1);
   });
 
   it("rolls back an audit row when the session update fails", async () => {

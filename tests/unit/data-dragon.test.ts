@@ -66,6 +66,20 @@ describe("Data Dragon metadata", () => {
     expect(snapshot.champions).toHaveLength(CHAMPIONS.length);
   });
 
+  it("selects historical metadata for a matching match patch", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(["16.1.1", "15.24.1"]))
+      .mockResolvedValueOnce(response({ data: { Aatrox: { id: "Aatrox", key: "266", name: "Aatrox" } } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const snapshot = await resolveStaticData("15.24");
+
+    expect(snapshot.source).toBe("datadragon");
+    expect(snapshot.version).toBe("15.24.1");
+    expect(fetchMock.mock.calls[1]?.[0]).toContain("/cdn/15.24.1/");
+    expect(snapshot.warnings.some((warning) => /predates static-data version/i.test(warning))).toBe(false);
+  });
+
   it("reports a patch mismatch only when Data Dragon metadata was loaded", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(response(["15.24.1"]))

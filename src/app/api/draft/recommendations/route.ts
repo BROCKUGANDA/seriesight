@@ -4,6 +4,7 @@ import { z } from "zod";
 import { recommendationsForSession } from "@/services/draft";
 import { registerLedgerRecords } from "@/services/evidence";
 import { getSession } from "@/services/draft";
+import type { RecommendationWeights } from "@/domain/analytics/recommendations";
 
 export const dynamic = "force-dynamic";
 
@@ -14,15 +15,27 @@ const bodySchema = z.object({
       opponentTeamId: z.string(),
       ourTeamId: z.string(),
       patch: z.string(),
-      gameNumber: z.number().int().min(1),
+      gameNumber: z.number().int().min(1).max(5),
       ourPicks: z.array(z.string()),
       opponentPicks: z.array(z.string()),
       ourBans: z.array(z.string()),
       opponentBans: z.array(z.string()),
       unavailableChampionIds: z.array(z.string()),
       ourSide: z.enum(["BLUE", "RED"]),
+      fearlessMode: z.enum(["none", "hard", "soft"]).optional(),
+      pool: z.array(z.string()).optional(),
     })
     .optional(),
+  weights: z
+    .object({
+      pick: z.record(z.string(), z.number().min(0).max(1)).optional(),
+      ban: z.record(z.string(), z.number().min(0).max(1)).optional(),
+    })
+    .optional(),
+  recencyHalfLifeDays: z.number().positive().max(3650).optional(),
+}).refine((value) => Boolean(value.sessionId || value.sessionSnapshot), {
+  message: "Provide sessionId or sessionSnapshot.",
+  path: ["sessionId"],
 });
 
 /**
@@ -46,22 +59,21 @@ export const POST = handler(async (req: NextRequest) => {
       ourCtx,
       ourSide: snap.ourSide,
       gameNumber: snap.gameNumber,
-      fearlessMode: "none",
+      fearlessMode: snap.fearlessMode ?? "none",
       unavailableChampionIds: unavailable,
       opponentPicks: snap.opponentPicks,
       ourPicks: snap.ourPicks,
       ourBans: snap.ourBans,
       opponentBans: snap.opponentBans,
-      pool: CHAMPIONS.filter((c) => !unavailable.has(c.id)),
+      pool: CHAMPIONS.filter((c) => snap.pool ? snap.pool.includes(c.id) : true).filter((c) => !unavailable.has(c.id)),
+      weights: body.weights as RecommendationWeights | undefined,
+      recencyHalfLifeDays: body.recencyHalfLifeDays,
     });
     registerLedgerRecords(opponentCtx.ledger);
     registerLedgerRecords(ourCtx.ledger);
     return ok(result, req);
   }
-  if (!body.sessionId) {
-    return ok({ picks: [], bans: [], alternatives: [] }, req);
-  }
-  const session = await getSession(body.sessionId);
+  const session = await getSession(body.sessionId!);
   const result = recommendationsForSession(session);
   return ok(result, req);
 });

@@ -162,6 +162,7 @@ model DraftActionRecord {
   order             Int
   type              String
   side              String
+  teamId            String   @default("")
   championId        String
   playerId          String?
   role              String?
@@ -177,6 +178,7 @@ model DraftActionRecord {
 
 model IngestionJobRecord {
   id          String    @id @default(uuid())
+  workspaceId String    @default("ws-demo")
   provider    String
   jobType     String
   status      String
@@ -185,9 +187,11 @@ model IngestionJobRecord {
   seriesCount Int       @default(0)
   gameCount   Int       @default(0)
   lastError   String?
+  errorCode   String?
   createdAt   DateTime  @default(now())
   completedAt DateTime?
 
+  @@index([workspaceId, createdAt])
   @@index([status, createdAt])
 }
 

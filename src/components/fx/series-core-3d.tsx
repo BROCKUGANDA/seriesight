@@ -118,6 +118,23 @@ export function SeriesCore3D({ size = 200, className, animate = true, onFallback
       scene.add(violetLight);
 
       const clock = new THREE.Clock();
+      let pointerX = 0;
+      let pointerY = 0;
+      let targetX = 0;
+      let targetY = 0;
+      const onPointerMove = (event: PointerEvent) => {
+        if (!shouldAnimate) return;
+        const rect = mount.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        targetX = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
+        targetY = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
+      };
+      const onPointerLeave = () => {
+        targetX = 0;
+        targetY = 0;
+      };
+      mount.addEventListener("pointermove", onPointerMove);
+      mount.addEventListener("pointerleave", onPointerLeave);
       const render = () => {
         if (cancelled || !renderer) return;
         const elapsed = clock.getElapsedTime();
@@ -127,6 +144,11 @@ export function SeriesCore3D({ size = 200, className, animate = true, onFallback
           aperture.rotation.y = elapsed * 0.42;
           aperture.rotation.x = elapsed * 0.18;
           particles.rotation.y = elapsed * 0.05;
+          pointerX += (targetX - pointerX) * 0.08;
+          pointerY += (targetY - pointerY) * 0.08;
+          camera.position.x = pointerX * 0.55;
+          camera.position.y = -pointerY * 0.35;
+          camera.lookAt(0, 0, 0);
         }
         renderer.render(scene, camera);
       };
@@ -191,6 +213,8 @@ export function SeriesCore3D({ size = 200, className, animate = true, onFallback
         cancelled = true;
         stop();
         document.removeEventListener("visibilitychange", onVisibilityChange);
+        mount.removeEventListener("pointermove", onPointerMove);
+        mount.removeEventListener("pointerleave", onPointerLeave);
         observer?.disconnect();
         resizeObserver?.disconnect();
         ringGeometry.dispose();

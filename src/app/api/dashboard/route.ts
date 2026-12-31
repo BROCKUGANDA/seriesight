@@ -63,6 +63,7 @@ export const GET = handler(async (req) => {
   // Priority intelligence: strongest insights across all opponents, sorted by strength then sample.
   const rank = { high: 3, moderate: 2, low: 1 } as const;
   const all: (Insight & { opponentName: string })[] = [];
+  const recentAnalyses: { id: string; opponentName: string; insightCount: number; evidenceCount: number; generatedAt: string }[] = [];
   for (const team of opponentTeams) {
     const ctx = new ScoutingContext(team.id);
     const insights = buildInsights(ctx);
@@ -72,7 +73,15 @@ export const GET = handler(async (req) => {
     }
     registerLedgerRecords(ctx.ledger);
     for (const i of insights) all.push({ ...i, opponentName: team.shortName });
+    recentAnalyses.push({
+      id: `analysis:${team.id}`,
+      opponentName: team.name,
+      insightCount: insights.length,
+      evidenceCount: ctx.ledger.size(),
+      generatedAt: new Date().toISOString(),
+    });
   }
+  recentAnalyses.sort((a, b) => b.insightCount - a.insightCount);
   const priorityInsights = all
     .sort((a, b) => rank[b.metric.strength] - rank[a.metric.strength] || b.metric.sampleSize - a.metric.sampleSize)
     .slice(0, 3);
@@ -109,6 +118,7 @@ export const GET = handler(async (req) => {
       opponentTeams,
       upcoming,
       priorityInsights,
+      recentAnalyses: recentAnalyses.slice(0, 4),
       recentSessions,
       recentImports,
     },

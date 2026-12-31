@@ -267,6 +267,9 @@ export interface DraftRulesetAction {
   phase: DraftPhase;
 }
 
+/** When cross-game restrictions reset for a tournament ruleset. */
+export type RestrictionsReset = "per_series" | "per_game";
+
 export interface DraftRuleset {
   id: string;
   name: string;
@@ -274,8 +277,12 @@ export interface DraftRuleset {
   format: SeriesFormat;
   mode: FearlessMode;
   restrictionsScope: RestrictionScope;
+  /** Whether picks from earlier games restrict future games. */
   restrictPicks: boolean;
+  /** Whether bans from earlier games restrict future games (tracked separately from picks). */
   restrictBans: boolean;
+  /** per_series: carry restrictions through the series; per_game: reset every game. */
+  restrictionsReset: RestrictionsReset;
   actionSequence: DraftRulesetAction[];
 }
 
@@ -292,6 +299,8 @@ export interface DraftGameAction {
   order: number;
   type: DraftActionType;
   side: Side;
+  /** Team on the clock for this event; side is retained for board rendering. */
+  teamId: string;
   championId: string;
   playerId: string | null;
   role: Role | null;
@@ -412,6 +421,7 @@ export interface IngestionJob {
   seriesCount: number;
   gameCount: number;
   lastError: string | null;
+  errorCode: string | null;
   createdAt: string;
   completedAt: string | null;
 }

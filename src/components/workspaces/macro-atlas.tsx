@@ -19,11 +19,15 @@ interface MacroModule {
   unavailableReason?: string;
   stat: { definition: string; numerator: number; denominator: number; value: number | null; confidence: { lower: number; upper: number } | null; strength: "low" | "moderate" | "high" } | null;
   supportingStat?: { numerator: number; denominator: number; value: number | null; definition: string } | null;
+  supportingLabel?: string;
   gameIds: string[];
   patchDistribution: Record<string, number>;
 }
 interface MacroAnalysis {
   teamId: string;
+  provider: "fixture" | "grid";
+  label: string;
+  warnings: string[];
   gamesAnalyzed: number;
   objectiveCoverage: number;
   excludedGames: string[];
@@ -31,6 +35,7 @@ interface MacroAnalysis {
   intervals: { label: string; dragons: number; heralds: number; barons: number; turrets: number; kills: number; gamesContributing: number }[];
   sequences?: { pattern: string[]; occurrences: number; gameIds: string[] }[];
   timeline: { gameId: string; gameNumber: number; seriesId: string; patch: string; durationSec: number; blueTeamId: string; redTeamId: string; events: { id: string; type: string; timestampSec: number; teamId: string | null; value?: number }[] }[];
+  scope: { tournamentId: string | null; patch: string | null; side: string; fromDate: string | null; toDate: string | null; gameNumber: number | null };
 }
 interface TeamRow { id: string; shortName: string; name: string }
 
@@ -212,6 +217,9 @@ export function MacroAtlas() {
             <StatTile label="Modules available" value={analysis.modules.filter((m) => m.status === "available").length} detail={`of ${analysis.modules.length} analytics modules`} tone="accent" />
             <StatTile label="Partial coverage" value={analysis.excludedGames.length > 0 ? "partial" : "complete"} detail={analysis.excludedGames.length > 0 ? "draft stats complete, macro partial" : "all metrics fully covered"} tone="violet" />
           </section>
+          <p className="font-mono text-[10px] text-[var(--text-muted)]">
+            Scope: {analysis.scope.tournamentId ?? "all tournaments"} · patch {analysis.scope.patch ?? "all patches"} · side {analysis.scope.side} · dates {analysis.scope.fromDate ?? "any"} → {analysis.scope.toDate ?? "any"} · game {analysis.scope.gameNumber ?? "any"} · {analysis.label}
+          </p>
 
           {/* Objective modules */}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -247,7 +255,7 @@ export function MacroAtlas() {
                     )}
                     {m.supportingStat && (
                       <p className="tnum mt-2 text-[11px] text-[var(--text-secondary)]">
-                        Opponent side: {m.supportingStat.numerator} kills in {m.supportingStat.denominator} games
+                        {m.supportingLabel ?? "Supporting"}: {m.supportingStat.numerator}/{m.supportingStat.denominator} ({formatPct(m.supportingStat.value)})
                       </p>
                     )}
                     {Object.keys(m.patchDistribution).length > 0 && (
@@ -355,7 +363,11 @@ export function MacroAtlas() {
           {/* Macro timeline */}
           <Panel title="Macro timeline" subtitle="Recorded objective events per game. Click any glyph for the detail panel.">
             {analysis.timeline.length === 0 ? (
-              <EmptyState title="No macro events" message="No games with objective coverage match the current filters." />
+              <EmptyState
+                title="No macro events"
+                message="No games with objective coverage match the current filters."
+                action={<button type="button" onClick={() => setFilters({ side: "both" })} className="min-h-[44px] rounded-md border border-[var(--border-active)] px-3 text-xs font-medium text-[var(--text-primary)]">Clear filters</button>}
+              />
             ) : (
               <div className="flex flex-col gap-5">
                 {analysis.timeline.map((g) => {
@@ -423,9 +435,22 @@ export function MacroAtlas() {
                       <Detail k="Series" v={<span className="font-mono">{game?.seriesId ?? "—"}</span>} />
                       <Detail k="Teams involved" v={game ? `${game.blueTeamId} vs ${game.redTeamId}` : "—"} />
                       <Detail k="Securing side" v={selectedEvent.teamId ?? "neutral"} />
-                      <Detail k="Supporting values" v={selectedEvent.value ? `tier ${selectedEvent.value}` : "count 1"} />
-                      <Detail k="Source" v="Fixture event timeline (labelled synthetic)" />
-                      <Detail k="Data availability" v="Objective event recorded in provider payload" />
+                      <Detail
+                        k="Supporting values"
+                        v={
+                          selectedEvent.type === "turret" && selectedEvent.value
+                            ? `turret tier ${selectedEvent.value}`
+                            : selectedEvent.type === "kill"
+                              ? `${selectedEvent.value ?? 1} recorded kill${(selectedEvent.value ?? 1) === 1 ? "" : "s"}`
+                              : selectedEvent.type === "game_start" || selectedEvent.type === "game_end"
+                                ? "match clock boundary"
+                                : selectedEvent.value
+                                  ? `recorded value ${selectedEvent.value}`
+                                  : "event recorded"
+                        }
+                      />
+                      <Detail k="Source" v={analysis.provider === "fixture" ? "Fixture event timeline (labelled synthetic)" : "GRID historical series — normalized provider adapter"} />
+                      <Detail k="Data availability" v={game && game.events.length > 0 ? `Objective events recorded for ${game.gameId}` : "No objective events recorded for this game"} />
                     </>
                   );
                 })()}

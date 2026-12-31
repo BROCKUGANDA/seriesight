@@ -12,6 +12,7 @@ import { ROLE_GLYPHS, RadarGlyph, BanGlyph, PickGlyph, RiskGlyph } from "@/compo
 import type { ChampionUsage, OpponentSummary } from "@/domain/analytics/scouting-context";
 import type { Insight, Player, Series } from "@/domain/types";
 import { formatPct } from "@/domain/analytics/stats";
+import { OpponentProfileSkeleton } from "@/components/common/skeletons";
 
 export interface ScoutingFiltersLike {
   tournamentId?: string;
@@ -33,6 +34,7 @@ interface Profile {
   summary: OpponentSummary;
   usage: ChampionUsage[];
   insights: Insight[];
+  briefing?: { mostImportant: Insight[]; alternativeResponses: string[]; insufficientEvidence: string[] };
   players: { playerId: string; handle: string; role: string; flexRoles: string[]; games: number; champions: { championId: string; displayName: string; picks: number; pickRate: number | null }[] }[];
   sideSplit: { BLUE: number; RED: number };
   evidenceCount: number;
@@ -267,7 +269,12 @@ export function OpponentIntelligence() {
                 </li>
               );
             })}
-            {filteredTeams.length === 0 && <li className="px-3 py-4 text-xs text-[var(--text-muted)]">{watchOnly ? "No watched opponents yet — add one from the team directory." : `No opponents match “${query}”.`}</li>}
+            {filteredTeams.length === 0 && (
+              <li className="flex flex-wrap items-center gap-2 px-3 py-4 text-xs text-[var(--text-muted)]">
+                {watchOnly ? "No watched opponents yet — add one from the team directory." : `No opponents match “${query}”.`}
+                <button type="button" onClick={() => { setQuery(""); setWatchOnly(false); }} className="rounded border border-[var(--border-active)] px-2 py-1 text-[var(--text-primary)]">Clear search & watch filter</button>
+              </li>
+            )}
           </ul>
         </Panel>
 
@@ -340,7 +347,7 @@ export function OpponentIntelligence() {
           {error ? (
             <ErrorState code={error.code} message={error.message} recovery={error.recovery} retryable={error.retryable} onRetry={loadProfile} />
           ) : loading || !profile ? (
-            <div className="grid gap-3 md:grid-cols-5">{Array.from({ length: 5 }).map((_, i) => <SkeletonBlock key={i} className="h-[86px]" />)}</div>
+            <OpponentProfileSkeleton />
           ) : (
             <>
               {/* Team profile */}
@@ -353,6 +360,50 @@ export function OpponentIntelligence() {
                 <StatTile label="Evidence records" value={profile.evidenceCount} detail="behind this profile" />
               </section>
 
+              <p className="font-mono text-[10px] text-[var(--text-muted)]">
+                Team profile: {profile.team.name} ({profile.team.shortName}) · region {profile.team.region || "unknown"} · roster {profile.team.roster.length > 0 ? profile.team.roster.map((p) => p.handle).join(", ") : "not attributed"}
+              </p>
+
+              {profile.briefing && (
+                <Panel title="Strategic briefing" subtitle="Automatically organized from filtered observations — observed facts, alternative responses and insufficient-evidence areas">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-cyan)]">Most important tendencies</p>
+                      {profile.briefing.mostImportant.length === 0 ? (
+                        <p className="mt-2 text-xs text-[var(--text-muted)]">No qualifying tendency reached the reporting threshold.</p>
+                      ) : (
+                        <ul className="mt-2 space-y-2">
+                          {profile.briefing.mostImportant.map((item) => (
+                            <li key={item.id} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-2.5">
+                              <p className="text-xs font-medium text-[var(--text-primary)]">{item.title}</p>
+                              <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">{item.observation}</p>
+                              <div className="mt-1.5 flex items-center justify-between gap-2">
+                                <span className="font-mono text-[10px] text-[var(--text-muted)]">{item.side} · {item.patchContext} · sample {item.metric.sampleSize}</span>
+                                <EvidenceChip evidenceId={item.evidenceId} compact />
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-violet)]">Alternative responses</p>
+                      <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {profile.briefing.alternativeResponses.map((item) => <li key={item}>{item}</li>)}
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-amber)]">Insufficient evidence areas</p>
+                      <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {profile.briefing.insufficientEvidence.map((item) => (
+                          <li key={item} className="flex items-start gap-1.5"><RiskGlyph size={13} /> {item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </Panel>
+              )}
+
               {/* Series history */}
               <Panel title="Series in dataset" subtitle={`Click a series to see its games against ${profile.team.shortName}`}>
                 <ul className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
@@ -362,7 +413,12 @@ export function OpponentIntelligence() {
                       {s.fearless !== "none" && <span className="ml-1.5 text-[var(--accent-violet)]">{s.fearless}</span>}
                     </li>
                   ))}
-                  {filteredSeries.length === 0 && <li className="text-xs text-[var(--text-muted)]">No series for this opponent under the current tournament filter.</li>}
+                  {filteredSeries.length === 0 && (
+                    <li className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                      No series for this opponent under the current tournament filter.
+                      <button type="button" onClick={() => setFilters({ side: "both" })} className="rounded border border-[var(--border-active)] px-2 py-1 text-[var(--text-primary)]">Clear filters</button>
+                    </li>
+                  )}
                 </ul>
               </Panel>
 
@@ -617,9 +673,12 @@ export function OpponentIntelligence() {
                     <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 p-4">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-amber)]">Insufficient evidence areas</p>
                       <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                        <li className="flex items-start gap-1.5"><BanGlyph size={13} /> Late-game objective patterns lack interval aggregates in this provider.</li>
-                        <li className="flex items-start gap-1.5"><RiskGlyph size={13} /> Player-role attribution is partial in {profile.summary.gamesAnalyzed - profile.summary.coverage.players} games.</li>
-                        <li className="flex items-start gap-1.5"><PickGlyph size={13} /> Matchup-specific conclusions need more head-to-head series.</li>
+                        {(profile.briefing?.insufficientEvidence ?? [
+                          `Player-role attribution is partial in ${Math.max(0, profile.summary.gamesAnalyzed - profile.summary.coverage.players)} games.`,
+                          "Matchup-specific conclusions need more head-to-head series.",
+                        ]).map((item) => (
+                          <li key={item} className="flex items-start gap-1.5"><BanGlyph size={13} /> {item}</li>
+                        ))}
                       </ul>
                     </div>
                   </div>
@@ -628,6 +687,11 @@ export function OpponentIntelligence() {
 
               {/* Player profiles */}
               <Panel title="Player profiles" subtitle="Observed roles and champion pools from attributed picks (never inferred from static mappings)">
+                {profile.players.length > 0 && (
+                  <p className="mb-3 flex items-start gap-1.5 text-[11px] text-[var(--text-muted)]">
+                    <RiskGlyph size={13} /> Aggregate per-player KDA, damage and objective statistics are unavailable in this provider dataset and are not estimated; observed role, games and champion pool only.
+                  </p>
+                )}
                 {profile.players.length === 0 ? (
                   <EmptyState title="No attributed player data" message="The filtered games lack player attribution. Player pools remain unavailable rather than estimated." />
                 ) : (

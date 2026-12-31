@@ -233,7 +233,8 @@ export function ChampionGridSkeleton({ count = 12 }: { count?: number }) {
 export function EvidenceDrawerContent({ record }: { record: EvidenceRecord }) {
   const rows: [string, ReactNode][] = [
     ["Evidence ID", <span key="id" className="font-mono">{record.id}</span>],
-    ["Source provider", record.provider === "fixture" ? "Seriesight demo fixture dataset" : `GRID (${record.sourceId})`],
+    ["Source provider", record.provider === "fixture" ? "Seriesight demo fixture dataset" : "GRID — server-side provider adapter"],
+    ["Source reference", <span key="src" className="font-mono">{record.sourceId}</span>],
     ["Dataset ID", <span key="ds" className="font-mono">{record.datasetId}</span>],
     ["Tournament", record.tournamentId ?? "all tournaments"],
     ["Patch context", record.patch ?? "all patches"],
@@ -247,9 +248,15 @@ export function EvidenceDrawerContent({ record }: { record: EvidenceRecord }) {
   ];
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg border border-[var(--accent-amber)]/30 bg-[var(--accent-amber)]/5 px-3 py-2 text-[11px] text-[var(--accent-amber)]">
-        Fixture provenance: observations are synthetic. Never cite fixture metrics as official GRID results.
-      </div>
+      {record.provider === "fixture" ? (
+        <div className="rounded-lg border border-[var(--accent-amber)]/30 bg-[var(--accent-amber)]/5 px-3 py-2 text-[11px] text-[var(--accent-amber)]">
+          Fixture provenance: observations are synthetic. Never cite fixture metrics as official GRID results.
+        </div>
+      ) : (
+        <div className="rounded-lg border border-[var(--accent-cyan)]/30 bg-[var(--accent-cyan)]/5 px-3 py-2 text-[11px] text-[var(--accent-cyan)]">
+          GRID provenance: licensed workspace observation. Only aggregate records permitted by the applicable data terms are shown; raw provider payloads are not exposed.
+        </div>
+      )}
       <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
         {rows.map(([k, v]) => (
           <div key={k} className="min-w-0">

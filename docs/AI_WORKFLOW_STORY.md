@@ -10,7 +10,7 @@ Seriesight was implemented end-to-end by the Z.ai coding agent working directly 
 
 1. **Contracts before code.** The domain types (`src/domain/types.ts`), error catalogue and API envelope were written first and everything else was implemented against them.
 2. **Pure core, verified early.** The fixture generator was smoke-tested with a scratch script (`/tmp/check-fx.ts`) the moment it compiled, which caught a role-starvation defect in Game 5 of hard-Fearless BO5s (a 60-champion pool can exhaust a role) before any UI existed. The fix — a deeper 80-champion catalogue plus a recorded degenerate-pool fallback — became a permanent fixture validator.
-3. **Engine and analytics as pure functions.** Both were written to be testable without a server, which made the 82-test suite possible and made defects reproduce deterministically.
+3. **Engine and analytics as pure functions.** Both were written to be testable without a server, which made the growing unit/integration/contract suite possible (currently 261 tests across 31 files) and made defects reproduce deterministically.
 
 ### Real bugs the verification loop caught
 
@@ -61,3 +61,7 @@ Locally observed IDE activity during the build (not committed, because it is mac
 ### Human-review boundaries
 
 All AI-generated code was verified by executed tests and browser automation before acceptance; where the agent's output failed verification (denominators, side-awareness, hydration), the root cause was fixed rather than patched over, and regression tests were added for each defect.
+
+### Fullstack completion pass
+
+A follow-up audit compared the live tree against the PRD and closed remaining functional gaps: custom pick/ban restrictions and reset timing with phase validation; team/version-stamped action events; explicit draft save/resume and Series Lab next-game preview with per-team restriction ledger and series reset; configurable recommendation weights, recency-weighted scoring and GRID-safe provenance; persisted workspace-scoped ingestion jobs through all six stages; Data Dragon historical patch selection and key normalization; ten Macro Atlas modules over the full timeline; typed GRID error mapping; SSRF-safe webhook delivery; missing error/recovery pages, empty-state actions and dedicated skeletons. Verification ran `tsc --noEmit`, ESLint, 261 Vitest tests and the updated Playwright suite. JetBrains configuration committed here remains the shareable IDE setup; no Junie transcript is claimed.

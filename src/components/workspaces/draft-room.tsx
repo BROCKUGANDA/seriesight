@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError, apiFetch, apiPost } from "@/lib/api-client";
 import { Panel, EmptyState, SkeletonBlock, ErrorState, EvidenceChip } from "@/components/common/primitives";
+import { ChampionGridSkeleton } from "@/components/common/skeletons";
 import { ROLE_GLYPHS, PickGlyph, BanGlyph, HardFearlessGlyph, SoftFearlessGlyph, CompositionGlyph, ConfidenceGlyph, SeriesGlyph } from "@/components/icons/seriesight-icons";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useWorkspaceStore, haptic } from "@/store/workspace";
@@ -16,6 +17,7 @@ import type { Champion, DraftGameState, DraftRulesetAction, DraftSession, Recomm
 import { ALL_ROLES } from "@/domain/types";
 import { getChampion } from "@/fixtures/champions";
 import { formatPct } from "@/domain/analytics/stats";
+import { compositionProfile, compositionScore } from "@/domain/analytics/composition";
 import { WinProbability } from "@/components/workspaces/win-probability";
 import { STANDARD_SEQUENCE, buildCustomRuleset } from "@/domain/draft/rulesets";
 import { ChampionPoolPicker, DraftSequenceEditor } from "@/components/workspaces/draft-config-extras";
@@ -53,12 +55,18 @@ export function DraftRoom() {
   const [cfgSide, setCfgSide] = useState<Side>("BLUE");
   const [cfgCustom, setCfgCustom] = useState(false);
   const [cfgSequence, setCfgSequence] = useState<DraftRulesetAction[]>(() => STANDARD_SEQUENCE.map((slot) => ({ ...slot })));
+  const [cfgRestrictPicks, setCfgRestrictPicks] = useState(true);
+  const [cfgRestrictBans, setCfgRestrictBans] = useState(false);
+  const [cfgReset, setCfgReset] = useState<"per_series" | "per_game">("per_series");
   const [cfgPool, setCfgPool] = useState<string[] | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [tournaments, setTournaments] = useState<{ id: string; title: string }[]>([]);
   const [patches, setPatches] = useState<string[]>([]);
   const [cfgTournament, setCfgTournament] = useState("");
   const [cfgPatch, setCfgPatch] = useState("");
   const [players, setPlayers] = useState<{ id: string; playerKey: string; handle: string }[]>([]);
+  const [recentSessions, setRecentSessions] = useState<DraftSession[]>([]);
   // board
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<Role | "all">("all");
@@ -113,6 +121,7 @@ export function DraftRoom() {
     apiFetch<{ id: string; title: string }[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
     apiFetch<{ patch: string }[]>("/api/series").then((rows) => setPatches([...new Set(rows.map((s) => s.patch))].sort())).catch(() => setPatches([]));
     apiFetch<{ players: { id: string; playerKey: string; handle: string }[] }>("/api/players").then((res) => setPlayers(res.players)).catch(() => setPlayers([]));
+    apiFetch<DraftSession[]>("/api/draft/sessions").then(setRecentSessions).catch(() => setRecentSessions([]));
   }, [loadCatalogue, loadTeams]);
 
   const session = activeSession;
@@ -125,7 +134,15 @@ export function DraftRoom() {
   const customSequenceValid = (() => {
     if (!cfgCustom) return true;
     try {
-      buildCustomRuleset({ format: cfgFormat, mode: cfgMode, scope: cfgMode === "none" ? "own" : cfgScope, sequence: cfgSequence });
+      buildCustomRuleset({
+        format: cfgFormat,
+        mode: cfgMode,
+        scope: cfgMode === "none" ? "own" : cfgScope,
+        sequence: cfgSequence,
+        restrictPicks: cfgRestrictPicks,
+        restrictBans: cfgRestrictBans,
+        restrictionsReset: cfgReset,
+      });
       return true;
     } catch {
       return false;
@@ -193,6 +210,9 @@ export function DraftRoom() {
         rulesetId: cfgCustom ? "custom" : builtInId,
         customSequence: cfgCustom ? cfgSequence : undefined,
         rulesetName: cfgCustom ? "Custom tournament rules" : undefined,
+        restrictPicks: cfgCustom ? cfgRestrictPicks : undefined,
+        restrictBans: cfgCustom ? cfgRestrictBans : undefined,
+        restrictionsReset: cfgCustom ? cfgReset : undefined,
         pool: catalogue && effectivePool.length === catalogue.champions.length ? undefined : effectivePool,
         modeOverride: cfgMode,
         scopeOverride: cfgMode === "none" ? undefined : cfgScope,
@@ -201,6 +221,8 @@ export function DraftRoom() {
         patch: cfgPatch || undefined,
       });
       setActiveSession(s);
+      setRecentSessions((prev) => [s, ...prev.filter((item) => item.id !== s.id)].slice(0, 8));
+      setSavedAt(new Date().toISOString());
       setSelected(null);
       pushToast(`Session created — ${cfgFormat} vs ${cfgOpponent} (${cfgMode === "none" ? "standard" : `${cfgMode} fearless`}).`);
     } catch (e) {
@@ -218,6 +240,7 @@ export function DraftRoom() {
       try {
         const result = await fn(session.id, session.stateVersion);
         setActiveSession(result.session);
+        setSavedAt(new Date().toISOString());
         setSelected(null);
         if (successMsg) pushToast(successMsg);
         haptic("pick", hapticsEnabled);
@@ -260,6 +283,7 @@ export function DraftRoom() {
     const banned = new Set([...game.blue.bans.filter(Boolean), ...game.red.bans.filter(Boolean)] as string[]);
     const picked = [...game.blue.picks, ...game.red.picks].map((p) => p.championId);
     const priorByTeam: Record<string, Set<string>> = {};
+    const priorBansByTeam: Record<string, Set<string>> = {};
     for (const g of session.games) {
       if (g.status !== "finalized") continue;
       for (const [teamId, picks] of Object.entries({
@@ -270,20 +294,42 @@ export function DraftRoom() {
         picks.forEach((p) => set.add(p));
         priorByTeam[teamId] = set;
       }
+      for (const [teamId, bans] of Object.entries({
+        [g.blueTeamId]: g.blue.bans.filter((b): b is string => b !== null),
+        [g.redTeamId]: g.red.bans.filter((b): b is string => b !== null),
+      })) {
+        const set = priorBansByTeam[teamId] ?? new Set<string>();
+        bans.forEach((b) => set.add(b));
+        priorBansByTeam[teamId] = set;
+      }
     }
     const idx = game.actions.length;
     const actingSide = sequence[idx]?.side ?? null;
     const actingTeamId = actingSide === "BLUE" ? game.blueTeamId : actingSide === "RED" ? game.redTeamId : null;
+    const ruleset = session.ruleset;
+    const resetPerGame = ruleset?.restrictionsReset === "per_game" || (session.mode === "none" && !ruleset);
+    const restrictPicks = ruleset?.restrictPicks !== false;
+    const restrictBans = ruleset?.restrictBans === true;
+    const sharedScope = session.mode === "hard" || session.restrictionsScope === "both";
     const restrictedFor = (championId: string): string | null => {
-      if (session.mode === "none") return null;
-      const restrictedOwn = priorByTeam[actingTeamId ?? ""]?.has(championId);
-      if (session.mode === "hard" || session.restrictionsScope === "both") {
-        const any = [...new Set([...priorByTeam[game.blueTeamId] ?? [], ...priorByTeam[game.redTeamId] ?? []])];
-        return any.includes(championId) ? "Hard Fearless — locked from an earlier game" : null;
+      if (session.mode === "none" || resetPerGame) return null;
+      const scattered = (source: Record<string, Set<string>>) => {
+        if (sharedScope) {
+          return [...new Set([...(source[game.blueTeamId] ?? []), ...(source[game.redTeamId] ?? [])])].includes(championId);
+        }
+        return Boolean(source[actingTeamId ?? ""]?.has(championId));
+      };
+      if (restrictPicks && scattered(priorByTeam)) {
+        return session.mode === "hard" ? "Hard Fearless — locked from an earlier pick" : "Soft Fearless — locked via our earlier pick";
       }
-      return restrictedOwn ? "Soft Fearless — locked via our earlier pick" : null;
+      if (restrictBans && scattered(priorBansByTeam)) {
+        return "Series restriction — locked via an earlier ban";
+      }
+      return null;
     };
+    const poolIds = session.pool.length > 0 ? session.pool : catalogue.champions.map((c) => c.id);
     for (const c of catalogue.champions) {
+      if (!poolIds.includes(c.id)) continue;
       const reasons: string[] = [];
       if (banned.has(c.id)) reasons.push(`banned this game (${game.blue.bans.includes(c.id) ? "blue" : "red"})`);
       if (picked.includes(c.id)) reasons.push("picked this game");
@@ -299,23 +345,18 @@ export function DraftRoom() {
   const filteredChampions = useMemo(() => {
     if (!catalogue) return [];
     const q = search.trim().toLowerCase();
+    const poolIds = session?.pool.length ? new Set(session.pool) : null;
     return catalogue.champions.filter(
-      (c) => (roleFilter === "all" || [c.primaryRole, ...c.flexRoles].includes(roleFilter)) && (!q || c.displayName.toLowerCase().includes(q) || c.id.includes(q)),
+      (c) => (!poolIds || poolIds.has(c.id)) && (roleFilter === "all" || [c.primaryRole, ...c.flexRoles].includes(roleFilter)) && (!q || c.displayName.toLowerCase().includes(q) || c.id.includes(q)),
     );
-  }, [catalogue, search, roleFilter]);
+  }, [catalogue, search, roleFilter, session]);
 
-  // Composition analysis of our current picks (client-side trait aggregation).
+  // Shared composition analysis (same maths as the server and recommendations).
   const compProfile = (() => {
     if (!game || !session) return null;
-    const ourTeamId = session.ourTeamId;
-    const ourPicks = game.blueTeamId === ourTeamId ? game.blue.picks : game.red.picks;
-    const dims = ["engage", "disengage", "frontline", "crowdControl", "physicalDamage", "magicDamage", "scaling", "siege", "pickPotential", "objectiveControl"] as const;
-    const out: Record<string, number | null> = {};
-    for (const d of dims) {
-      const vals = ourPicks.map((p) => getChampion(p.championId)?.traits[d]).filter((v): v is number => v !== null);
-      out[d] = vals.length ? Math.round((vals.reduce((s, v) => s + v, 0) / vals.length) * 100) / 100 : null;
-    }
-    return out;
+    const ourPicks = game.blueTeamId === session.ourTeamId ? game.blue.picks : game.red.picks;
+    const profile = compositionProfile(ourPicks.map((pick) => pick.championId));
+    return { ...profile, score: compositionScore(profile) };
   })();
 
   const ourSideInGame: Side | null = game ? ((game.blueTeamId === session?.ourTeamId ? "BLUE" : "RED")) : null;
@@ -335,6 +376,29 @@ export function DraftRoom() {
           </div>
         )}
       </header>
+
+      {!session && recentSessions.length > 0 && (
+        <Panel title="Resume a persisted session" subtitle="Saved boards from this workspace — reload the exact state and version stamp">
+          <div className="flex flex-wrap gap-2">
+            {recentSessions.slice(0, 6).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveSession(item);
+                  setSavedAt(item.updatedAt);
+                  setError(null);
+                }}
+                className="min-h-[40px] rounded-md border border-[var(--border-subtle)] bg-[var(--surface-2)] px-3 py-2 text-left text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-cyan)]"
+                aria-label={`Resume session ${item.id.slice(0, 8)}`}
+              >
+                <span className="block font-mono text-[10px] text-[var(--text-muted)]">{item.format} · {item.opponentTeamId} · v{item.stateVersion}</span>
+                <span className="block text-[var(--text-primary)]">Game {item.currentGame} · {item.mode === "none" ? "standard" : `${item.mode} fearless`} · {item.status}</span>
+              </button>
+            ))}
+          </div>
+        </Panel>
+      )}
 
       {/* Configuration */}
       {!session && (
@@ -408,6 +472,25 @@ export function DraftRoom() {
             Custom tournament rules
           </label>
           {cfgCustom && <DraftSequenceEditor value={cfgSequence} onChange={setCfgSequence} disabled={busy} />}
+          {cfgCustom && (
+            <div className="mt-4 grid gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-2)]/50 p-3 sm:grid-cols-3" role="group" aria-label="Custom restriction rules">
+              <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <input type="checkbox" checked={cfgRestrictPicks} onChange={(event) => setCfgRestrictPicks(event.target.checked)} aria-label="Restrict champions picked in earlier games" />
+                Restrict prior-game picks
+              </label>
+              <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <input type="checkbox" checked={cfgRestrictBans} onChange={(event) => setCfgRestrictBans(event.target.checked)} aria-label="Restrict champions banned in earlier games" />
+                Restrict prior-game bans
+              </label>
+              <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                Reset restrictions
+                <select value={cfgReset} onChange={(event) => setCfgReset(event.target.value as "per_series" | "per_game")} aria-label="Restriction reset timing" className="cfg-select">
+                  <option value="per_series">Per series</option>
+                  <option value="per_game">Every game</option>
+                </select>
+              </label>
+            </div>
+          )}
           {catalogue && <ChampionPoolPicker champions={catalogue.champions} value={cfgPool} onChange={setCfgPool} />}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-2xl text-[11px] leading-relaxed text-[var(--text-muted)]">
@@ -441,8 +524,32 @@ export function DraftRoom() {
               </span>
               <span className="font-mono text-[var(--text-muted)]">Game {game.gameNumber} · our side {ourSideInGame}</span>
               {game.status === "finalized" && <span className="rounded-full bg-[var(--accent-green)]/10 px-2 py-0.5 text-[var(--accent-green)]">finalized</span>}
+              <span className="font-mono text-[10px] text-[var(--text-muted)]" aria-live="polite">
+                {savedAt ? `Saved v${session.stateVersion} · ${new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Auto-save active"}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busy || saving}
+                onClick={async () => {
+                  setSaving(true);
+                  try {
+                    const confirmed = await apiFetch<DraftSession>(`/api/draft/sessions/${encodeURIComponent(session.id)}`);
+                    setActiveSession(confirmed);
+                    setSavedAt(new Date().toISOString());
+                    pushToast(`Session saved at v${confirmed.stateVersion}.`, "ok");
+                  } catch (e) {
+                    pushToast(e instanceof Error ? `Save confirmation failed — ${e.message}` : "Save confirmation failed.", "error");
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="ctrl-btn"
+                aria-label="Save draft session"
+              >
+                {saving ? "Saving…" : "Save"}
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -537,7 +644,7 @@ export function DraftRoom() {
               {/* Champion grid */}
               <Panel
                 title="Champion availability"
-                subtitle={catalogue ? `Pool of ${catalogue.champions.length} · metadata ${catalogue.metadataVersion} (${catalogue.metadataSource})` : "Loading catalogue…"}
+                subtitle={catalogue ? `Pool of ${session.pool.length} · metadata ${catalogue.metadataVersion} (${catalogue.metadataSource})` : "Loading catalogue…"}
                 actions={
                   <div className="flex flex-wrap items-center gap-2">
                     <input
@@ -560,7 +667,7 @@ export function DraftRoom() {
                       <p className="text-sm text-[var(--text-secondary)]">Champion catalogue could not be loaded.</p>
                       <button type="button" onClick={loadCatalogue} className="min-h-[44px] rounded-md border border-[var(--border-active)] px-3 text-xs font-medium text-[var(--text-primary)]">Retry catalogue</button>
                     </div>
-                  ) : <SkeletonBlock className="h-56" />
+                  ) : <ChampionGridSkeleton />
                 ) : (
                   <div ref={gridRef} className="scroll-x grid max-h-[340px] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-4 lg:grid-cols-8" role="group" aria-label="Champion availability">
                     {filteredChampions.length === 0 && (
@@ -654,7 +761,7 @@ export function DraftRoom() {
                 {!recs ? (
                   recsLoading ? <SkeletonBlock className="h-44" /> : recsError ? (
                     <EmptyState title="Recommendations unavailable" message="The recommendation service did not respond. Retry it without changing the draft board." action={<button type="button" onClick={() => session && refreshRecs(session.id)} className="min-h-[44px] rounded-md border border-[var(--border-active)] px-3 text-xs font-medium">Retry recommendations</button>} />
-                  ) : <EmptyState title="No recommendations yet" message="Make the first draft action to refresh the recommendation engine." />
+                  ) : <EmptyState title="No recommendations yet" message="Make the first draft action to refresh the recommendation engine." action={<button type="button" onClick={() => session && refreshRecs(session.id)} className="min-h-[44px] rounded-md border border-[var(--border-active)] px-3 text-xs font-medium text-[var(--text-primary)]">Refresh recommendations</button>} />
                 ) : (
                   <div className="flex flex-col gap-2">
                     {recs.picks.map((r) => (
@@ -746,7 +853,22 @@ export function DraftRoom() {
                   <SkeletonBlock className="h-40" />
                 ) : (
                   <div className="flex flex-col gap-2.5">
-                    {Object.entries(compProfile).map(([dim, v]) => (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 px-3 py-2 text-[11px]">
+                      <span className="text-[var(--text-secondary)]">
+                        Score <span className="tnum font-semibold text-[var(--text-primary)]">{compProfile.score === null ? "—" : compProfile.score}</span>
+                      </span>
+                      <span className="text-[var(--text-secondary)]">Physical {compProfile.physicalShare === null ? "unknown" : formatPct(compProfile.physicalShare)}</span>
+                      <span className="text-[var(--text-secondary)]">Magic {compProfile.magicShare === null ? "unknown" : formatPct(compProfile.magicShare)}</span>
+                    </div>
+                    <div className="rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-[10px]">
+                      <p className="text-[var(--text-muted)]">
+                        Role coverage: {compProfile.roleCoverage.length > 0 ? compProfile.roleCoverage.join(" · ") : "none yet"}
+                      </p>
+                      <p className={compProfile.missingRoles.length > 0 ? "mt-1 text-[var(--accent-amber)]" : "mt-1 text-[var(--accent-green)]"}>
+                        {compProfile.missingRoles.length > 0 ? `Missing roles: ${compProfile.missingRoles.join(" · ")}` : "All five roles covered"}
+                      </p>
+                    </div>
+                    {Object.entries(compProfile.dimensions).map(([dim, v]) => (
                       <div key={dim}>
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="text-[var(--text-secondary)]">{dim.replace(/([A-Z])/g, " $1").toLowerCase()}</span>
@@ -915,7 +1037,7 @@ function SideBoard({
               {game.status === "drafting" ? (
                 <select
                   value={p.role ?? ""}
-                  onChange={(e) => e.target.value && onAssignRole(i, e.target.value as Role)}
+                  onChange={(e) => e.target.value && onAssignRole(i, e.target.value as Role, p.playerId)}
                   aria-label={`Assign role to ${champ?.displayName}`}
                   className="min-h-[36px] rounded border border-[var(--border-subtle)] bg-[var(--surface-2)] px-2 py-1 text-xs text-[var(--text-secondary)]"
                 >

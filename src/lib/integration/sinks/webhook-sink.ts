@@ -12,6 +12,8 @@
  *    permanently for this cycle; 5xx/network errors are retryable via replay.
  */
 import { db } from "@/lib/db";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { signPayload } from "../hmac";
 import type { IntegrationEvent } from "../types";
 
@@ -21,6 +23,34 @@ const ATTEMPTS_PER_CYCLE = 2;
 const MAX_HOPS = 2;
 
 /** SSRF policy for outbound endpoints. */
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return host === "localhost" || host === "::1" || host === "0.0.0.0" || host.startsWith("127.");
+}
+
+function isPrivateAddress(address: string): boolean {
+  const ipVersion = isIP(address);
+  if (ipVersion === 4) {
+    const [a, b] = address.split(".").map(Number);
+    return (
+      a === 10 ||
+      a === 0 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254) ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      a >= 224
+    );
+  }
+  if (ipVersion === 6) {
+    const v6 = address.toLowerCase();
+    return v6 === "::" || v6.startsWith("fc") || v6.startsWith("fd") || v6.startsWith("fe80") || v6.startsWith("::ffff:127.") || v6.startsWith("::ffff:10.") || v6.startsWith("::ffff:169.254.");
+  }
+  return false;
+}
+
+/** SSRF policy for outbound endpoints. */
 export function assertOutboundUrlAllowed(rawUrl: string): { ok: true; host: string } | { ok: false; host: string; reason: string } {
   let parsed: URL;
   try {
@@ -28,8 +58,10 @@ export function assertOutboundUrlAllowed(rawUrl: string): { ok: true; host: stri
   } catch {
     return { ok: false, host: rawUrl, reason: "Malformed URL." };
   }
-  const loopback = new Set(["localhost", "127.0.0.1", "0.0.0.0", "[::1]", "::1"]);
-  const isLoopbackHttp = parsed.protocol === "http:" && loopback.has(parsed.hostname);
+  if (parsed.username || parsed.password) {
+    return { ok: false, host: parsed.hostname, reason: "Endpoint URLs must not embed credentials." };
+  }
+  const isLoopbackHttp = parsed.protocol === "http:" && isLoopbackHost(parsed.hostname);
   if (parsed.protocol !== "https:" && !isLoopbackHttp) {
     return {
       ok: false,
@@ -37,7 +69,25 @@ export function assertOutboundUrlAllowed(rawUrl: string): { ok: true; host: stri
       reason: "Only https:// endpoints (or http:// loopback for local testing) are allowed.",
     };
   }
+  if (isIP(parsed.hostname.replace(/^\[|\]$/g, "")) && isPrivateAddress(parsed.hostname.replace(/^\[|\]$/g, "")) && !isLoopbackHost(parsed.hostname)) {
+    return { ok: false, host: parsed.hostname, reason: "Private, link-local and metadata addresses are blocked." };
+  }
   return { ok: true, host: parsed.hostname };
+}
+
+/** Resolve DNS and reject private/link-local destinations before any fetch. */
+async function verifyResolvedHost(hostname: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (isLoopbackHost(hostname)) return { ok: true };
+  try {
+    const addresses = await lookup(hostname, { all: true, verbatim: true });
+    if (addresses.length === 0) return { ok: false, reason: "Endpoint host did not resolve." };
+    if (addresses.some((entry) => isIP(entry.address) === 0 || isPrivateAddress(entry.address) || isLoopbackHost(entry.address))) {
+      return { ok: false, reason: "Endpoint resolves to a private, loopback or link-local address; blocked to prevent SSRF." };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "Endpoint host could not be resolved; delivery blocked." };
+  }
 }
 
 function topicMatches(subscribed: string[], topic: string): boolean {
@@ -130,6 +180,10 @@ async function deliverOnce(
   const policy = assertOutboundUrlAllowed(url);
   if (!policy.ok) {
     return { ok: false, attempts: 0, statusCode: null, error: policy.reason };
+  }
+  const hostCheck = await verifyResolvedHost(new URL(url).hostname);
+  if (!hostCheck.ok) {
+    return { ok: false, attempts: 0, statusCode: null, error: hostCheck.reason };
   }
   const body = JSON.stringify({
     id: event.id,
