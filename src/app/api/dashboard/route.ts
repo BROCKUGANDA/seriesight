@@ -97,7 +97,7 @@ export const GET = handler(async (req) => {
 
   const recentSessions = await listSessions(6);
   const recentImports = await recentJobs();
-  const patches = [...new Set(dataset.series.map((s) => s.patch).filter(Boolean))].sort();
+  const patches = [...new Set(dataset.series.map((s) => s.patch).filter((p): p is string => Boolean(p) && p !== "unknown"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const currentPatch = patches.at(-1) ?? null;
 
   return ok(

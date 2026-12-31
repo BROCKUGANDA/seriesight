@@ -242,7 +242,11 @@ export async function createSession(input: CreateSessionInput): Promise<DraftSes
     stateVersion: 1,
     games: [],
     tournamentId: input.tournamentId ?? null,
-    patch: input.patch ?? (dataset?.provider === "grid" ? "unknown" : CURRENT_PATCH),
+    patch: input.patch ?? (
+      dataset?.provider === "grid"
+        ? ([...new Set(dataset.series.map((s) => s.patch).filter((p) => Boolean(p) && p !== "unknown"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1) ?? "unknown")
+        : CURRENT_PATCH
+    ),
     pool,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),

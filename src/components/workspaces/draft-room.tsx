@@ -120,7 +120,7 @@ export function DraftRoom() {
       void loadTeams();
     });
     apiFetch<{ id: string; title: string }[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
-    apiFetch<{ patch: string }[]>("/api/series").then((rows) => setPatches([...new Set(rows.map((s) => s.patch))].sort())).catch(() => setPatches([]));
+    apiFetch<{ patch: string }[]>("/api/series").then((rows) => setPatches([...new Set(rows.map((s) => s.patch).filter((p) => p && p !== "unknown"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })))).catch(() => setPatches([]));
     apiFetch<{ players: { id: string; playerKey: string; handle: string }[] }>("/api/players").then((res) => setPlayers(res.players)).catch(() => setPlayers([]));
     apiFetch<DraftSession[]>("/api/draft/sessions").then(setRecentSessions).catch(() => setRecentSessions([]));
   }, [loadCatalogue, loadTeams]);

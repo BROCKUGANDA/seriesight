@@ -78,7 +78,7 @@ export function MacroAtlas() {
     }).catch(() => setTeams([]));
     apiFetch<TournamentRow[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
     apiFetch<{ patch: string }[]>("/api/series").then((rows) => {
-      setPatches([...new Set(rows.map((s) => s.patch))].sort());
+      setPatches([...new Set(rows.map((s) => s.patch).filter((p) => p && p !== "unknown"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
     }).catch(() => setPatches([]));
   }, []);
 

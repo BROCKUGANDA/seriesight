@@ -170,7 +170,7 @@ export function OpponentIntelligence() {
   };
 
   // Patches derive from the dataset — no hardcoded values on this screen.
-  const patches = useMemo(() => Array.from(new Set((series ?? []).map((s) => s.patch))).sort(), [series]);
+  const patches = useMemo(() => Array.from(new Set((series ?? []).map((s) => s.patch).filter((p) => p && p !== "unknown"))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [series]);
 
   const comparePatches = async () => {
     if (!cmpBase || !cmpTarget) {

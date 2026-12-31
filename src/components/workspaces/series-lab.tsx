@@ -90,7 +90,7 @@ export function SeriesLab() {
   useEffect(() => {
     apiFetch<TeamRow[]>("/api/teams").then(setTeams).catch(() => setTeams([]));
     apiFetch<{ id: string; title: string }[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
-    apiFetch<{ patch: string }[]>("/api/series").then((rows) => setPatches([...new Set(rows.map((s) => s.patch))].sort())).catch(() => setPatches([]));
+    apiFetch<{ patch: string }[]>("/api/series").then((rows) => setPatches([...new Set(rows.map((s) => s.patch).filter((p) => p && p !== "unknown"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })))).catch(() => setPatches([]));
   }, []);
 
   const loadRestrictions = useCallback(async (sessionId: string) => {
