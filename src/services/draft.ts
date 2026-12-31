@@ -212,13 +212,17 @@ export async function createSession(input: CreateSessionInput): Promise<DraftSes
   const allowedTeams = dataset?.provider === "grid"
     ? new Set(dataset.historicalSeries.flatMap((series) => series.teams.map((team) => `grid:${team.id}`)))
     : new Set(TEAM_INDEX.keys());
-  const ourTeamId = input.ourTeamId ?? OUR_TEAM_ID;
+  const ourTeamId = input.ourTeamId ?? (
+    dataset?.provider === "grid"
+      ? ([...allowedTeams].find((id) => id !== input.opponentTeamId) ?? OUR_TEAM_ID)
+      : OUR_TEAM_ID
+  );
   if (!allowedTeams.has(input.opponentTeamId)) throw ERRORS.unknownTeam(input.opponentTeamId);
   if (!allowedTeams.has(ourTeamId)) throw ERRORS.unknownTeam(ourTeamId);
   if (ourTeamId === input.opponentTeamId) throw ERRORS.validation("Choose two different teams.");
   const ourSide: Side = input.ourSide ?? "BLUE";
-  const blueTeamId = ourSide === "BLUE" ? (input.ourTeamId ?? OUR_TEAM_ID) : input.opponentTeamId;
-  const redTeamId = ourSide === "BLUE" ? input.opponentTeamId : (input.ourTeamId ?? OUR_TEAM_ID);
+  const blueTeamId = ourSide === "BLUE" ? ourTeamId : input.opponentTeamId;
+  const redTeamId = ourSide === "BLUE" ? input.opponentTeamId : ourTeamId;
   const requestedPool = input.pool ?? DEFAULT_POOL;
   const pool = [...new Set(requestedPool.filter((id) => Boolean(getChampion(id))))];
   if (pool.length < 20) throw ERRORS.validation("Choose at least 20 valid champions.", { pool: pool.length });
@@ -226,7 +230,7 @@ export async function createSession(input: CreateSessionInput): Promise<DraftSes
   const sessionDraft: DraftSession = {
     id: "",
     workspaceId: currentWorkspace(),
-    ourTeamId: input.ourTeamId ?? OUR_TEAM_ID,
+    ourTeamId,
     opponentTeamId: input.opponentTeamId,
     format: input.format,
     rulesetId: ruleset.id,
