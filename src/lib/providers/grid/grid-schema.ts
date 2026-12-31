@@ -53,7 +53,21 @@ export class GridSchema {
   }
 }
 
+const schemaCache = new Map<string, Promise<GridSchema>>();
+
 export async function inspectGridSchema(endpoint: keyof typeof GRID_ENDPOINTS, config?: GridClientConfig): Promise<GridSchema> {
+  if (config === undefined) {
+    const cached = schemaCache.get(endpoint);
+    if (cached) return cached;
+    const pending = inspectGridSchemaUncached(endpoint, config);
+    schemaCache.set(endpoint, pending);
+    pending.catch(() => schemaCache.delete(endpoint));
+    return pending;
+  }
+  return inspectGridSchemaUncached(endpoint, config);
+}
+
+async function inspectGridSchemaUncached(endpoint: keyof typeof GRID_ENDPOINTS, config?: GridClientConfig): Promise<GridSchema> {
   const parsed = schemaResponse.safeParse(await gridRequest<unknown>({ endpoint, query: GRID_SCHEMA_QUERY }, config));
   if (!parsed.success) throw Object.assign(new GridError("INVALID_SCHEMA", "GRID introspection is unavailable or invalid; import is disabled rather than guessing fields."), {
     validationIssues: parsed.error.issues.slice(0, 10).map((issue) => ({ code: issue.code, path: issue.path.map((part) => typeof part === "number" ? "[]" : part) })),
@@ -67,14 +81,44 @@ export const HISTORICAL_CENTRAL_SELECTION: Selection = {
   teams: { baseInfo: { id: true, name: true } },
 };
 export const HISTORICAL_STATE_SELECTION: Selection = {
-  id: true, finished: true, updatedAt: true, format: true,
+  version: true, id: true, finished: true, updatedAt: true, format: true,
   title: { nameShortened: true }, teams: { id: true, name: true, won: true },
   games: {
     id: true, sequenceNumber: true, finished: true,
     clock: { currentSeconds: true },
-    teams: { id: true, name: true, side: true, won: true, players: {
-      id: true, name: true, role: true, character: { id: true, name: true },
-    } },
+    teams: {
+      id: true, name: true, side: true, won: true, kills: true, money: true, netWorth: true, structuresDestroyed: true,
+      objectives: { id: true, type: true, completionCount: true },
+      players: { id: true, name: true, character: { id: true, name: true } },
+    },
     draftActions: { type: true, sequenceNumber: true, drafter: { id: true, type: true }, draftable: { id: true, name: true, type: true } },
   },
 };
+
+export function gridVersionAtLeast(version: string | null | undefined, major: number, minor: number): boolean {
+  const match = /^(\d+)\.(\d+)/.exec(version ?? "");
+  if (!match) return false;
+  const actualMajor = Number(match[1]);
+  const actualMinor = Number(match[2]);
+  return actualMajor > major || (actualMajor === major && actualMinor >= minor);
+}
+
+/** Projection enriched with fields gated by the series' data-model version. */
+export function historicalStateSelection(version: string): Selection {
+  const selection: Selection = JSON.parse(JSON.stringify(HISTORICAL_STATE_SELECTION));
+  const games = selection.games as Selection;
+  const teams = games.teams as Selection;
+  if (gridVersionAtLeast(version, 3, 7)) games.startedAt = true;
+  if (gridVersionAtLeast(version, 3, 10)) teams.firstKill = true;
+  if (gridVersionAtLeast(version, 3, 12)) games.titleVersion = { name: true };
+  if (gridVersionAtLeast(version, 3, 15)) games.duration = true;
+  if (gridVersionAtLeast(version, 3, 11)) {
+    const objectives = teams.objectives as Selection;
+    objectives.completedFirst = true;
+  }
+  if (gridVersionAtLeast(version, 3, 43)) {
+    const players = teams.players as Selection;
+    players.roles = { id: true };
+  }
+  return selection;
+}

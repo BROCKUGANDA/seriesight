@@ -43,13 +43,18 @@ export function gridHistoryToDataset(history: GridHistoricalSeries[]): SelectedD
         continue;
       }
       const id = `${seriesId}:${g.id}`;
+      const macro = g.macro ? {
+        firstDataAvailable: g.macro.firstDataAvailable,
+        teams: g.macro.teams.map((team) => ({ ...team, teamId: `grid:${team.teamId}` })),
+      } : null;
       games.push({ id, seriesId, gameNumber: g.gameNumber, patch: h.patch ?? "unknown", startedAt: h.startedAt,
         durationSec: g.durationSec, blueTeamId: `grid:${g.blueTeamId}`, redTeamId: `grid:${g.redTeamId}`,
         winnerTeamId: `grid:${g.winnerTeamId}`, blueWin: g.winnerTeamId === g.blueTeamId,
+        macro,
         draft: { firstPickSide: picks[0].side,
           picks: picks.map((p) => ({ championId: p.championId!, teamId: `grid:${p.teamId}`, playerId: p.playerId ? `grid:${p.playerId}` : null, role: p.role!, order: p.order, side: p.side })),
           bans: bans.map((b) => ({ championId: b.championId!, teamId: `grid:${b.teamId}`, order: b.order, side: b.side })),
-        }, events: [], coverage: { objectives: false, draft: true, players: picks.every((p) => p.playerId !== null), macroIntervals: false },
+        }, events: [], coverage: { objectives: Boolean(macro?.teams.some((team) => team.objectives.length > 0)), draft: true, players: picks.every((p) => p.playerId !== null && p.role !== null), macroIntervals: false },
         sourceProvider: "grid", sourceDatasetId: h.datasetId,
       });
     }

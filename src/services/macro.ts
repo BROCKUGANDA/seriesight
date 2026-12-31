@@ -3,7 +3,7 @@
  * dimension never blocks the whole page; partial coverage is explicit.
  */
 import type { Game, MetricStat } from "@/domain/types";
-import { ScoutingContext, analyticsDataset, datasetTeams, type ScoutingFilters } from "@/domain/analytics/scouting-context";
+import { ScoutingContext, analyticsDataset, datasetTeams, type DraftGame, type ScoutingFilters } from "@/domain/analytics/scouting-context";
 import { DEFAULT_INTERVALS } from "@/domain/analytics/macro";
 import { firstDragonRate } from "@/domain/analytics/macro";
 import { rateStat } from "@/domain/analytics/stats";
@@ -48,13 +48,13 @@ export interface MacroAnalysis {
   evidenceCount: number;
 }
 
-function toTimeline(games: Game[]): MacroAnalysis["timeline"] {
+function toTimeline(games: DraftGame[]): MacroAnalysis["timeline"] {
   return games.map((g) => ({
     gameId: g.id,
     gameNumber: g.gameNumber,
     seriesId: g.seriesId,
     patch: g.patch,
-    durationSec: g.durationSec,
+    durationSec: g.durationSec ?? 0,
     blueTeamId: g.blueTeamId,
     redTeamId: g.redTeamId,
     events: g.events.map((e) => ({ id: e.id, type: e.type, timestampSec: e.timestampSec, teamId: e.teamId, value: e.value })),
@@ -65,7 +65,7 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
   if (!datasetTeams().some((t) => t.id === teamId)) throw ERRORS.unknownTeam(teamId);
   const ctx = new ScoutingContext(teamId, filters);
   const m = ctx.macro();
-  const games = ctx.eligibleGames;
+  const games = ctx.draftGames;
   const patchDist = ctx.summary.patchDistribution;
   const excluded = ctx.draftGames.filter((g) => !g.coverage.objectives).map((g) => g.id);
   const timeline = toTimeline(games);
@@ -76,6 +76,7 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
   );
   const sequences = topSequences(teamEvents, STANDARD_PATTERNS, 2);
   const objectiveGames = games.filter((g) => g.coverage.objectives);
+  const hasTimedEvents = games.some((g) => g.events.length > 0);
   const sequenceGameIds = new Set(sequences.flatMap((sequence) => sequence.gameIds));
   const sequenceStat = rateStat({
     definition: "repeated_objective_sequence_rate (objective-covered games matching at least one documented sequence, min 2 occurrences)",
@@ -147,9 +148,14 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
       id: "objective-sequence",
       title: "Objective sequence",
       description: "Share of objective-covered games containing at least one documented repeated event sequence (minimum 2 occurrences).",
-      status: sequenceStat.denominator > 0 ? "available" : "unavailable",
-      unavailableReason: sequenceStat.denominator === 0 ? "No objective-covered games in this filter." : undefined,
-      stat: sequenceStat.denominator > 0 ? sequenceStat : null,
+      status: hasTimedEvents && sequenceStat.denominator > 0 ? "available" : "unavailable",
+      unavailableReason:
+        sequenceStat.denominator === 0
+          ? "No objective-covered games in this filter."
+          : !hasTimedEvents
+            ? "Aggregate provider objectives carry no event timestamps, so objective order cannot be measured without fabrication."
+            : undefined,
+      stat: hasTimedEvents && sequenceStat.denominator > 0 ? sequenceStat : null,
       gameIds: [...sequenceGameIds],
       patchDistribution: patchDist,
     },
@@ -235,7 +241,14 @@ export async function getMacroAnalysis(teamId: string, filters: ScoutingFilters)
 }
 
 export function gameDetail(gameId: string): Game | null {
-  return analyticsDataset().games.find((g) => g.id === gameId) ?? null;
+  const dataset = analyticsDataset();
+  const legacy = dataset.games.find((g) => g.id === gameId);
+  if (legacy) return legacy;
+  if (dataset.provider !== "grid") return null;
+  const ctxTeam = datasetTeams(dataset).find((team) => new ScoutingContext(team.id).draftGames.some((g) => g.id === gameId));
+  if (!ctxTeam) return null;
+  const draftGame = new ScoutingContext(ctxTeam.id).draftGames.find((g) => g.id === gameId);
+  return (draftGame as unknown as Game) ?? null;
 }
 
 export function seriesDetail(seriesId: string) {

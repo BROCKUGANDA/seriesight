@@ -6,16 +6,25 @@
 import type { Game, GameEvent, MetricStat, Side } from "@/domain/types";
 import { rateStat } from "./stats";
 
+export type MacroGame = Pick<Game, "id" | "seriesId" | "gameNumber" | "patch" | "startedAt" | "blueTeamId" | "redTeamId" | "winnerTeamId" | "events" | "coverage"> & {
+  durationSec: number | null;
+  macro?: Game["macro"];
+};
+
 export interface MacroSample {
-  game: Game;
+  game: MacroGame;
   /** Team whose perspective the metric is computed from. */
   teamId: string;
   side: Side;
   events: GameEvent[];
 }
 
+function macroTeam(game: MacroGame, teamId: string) {
+  return game.macro?.teams.find((team) => team.teamId === teamId) ?? null;
+}
+
 /** Eligible = game has objective event coverage. Ineligible games are counted, not silently dropped. */
-export function eligibleObjectiveGames(games: Game[], teamId: string): MacroSample[] {
+export function eligibleObjectiveGames(games: MacroGame[], teamId: string): MacroSample[] {
   return games
     .filter((g) => g.coverage.objectives)
     .map((g) => ({
@@ -31,12 +40,24 @@ export function firstObjectiveEvent(events: GameEvent[], type: GameEvent["type"]
 }
 
 /** Rate of games where the team secured the FIRST dragon of the game. */
-export function firstDragonRate(games: Game[], teamId: string): { stat: MetricStat; gameIds: string[]; winningGameIds: string[] } {
+export function firstDragonRate(games: MacroGame[], teamId: string): { stat: MetricStat; gameIds: string[]; winningGameIds: string[] } {
   const eligible = eligibleObjectiveGames(games, teamId);
   let hits = 0;
+  let denominator = 0;
   const gameIds: string[] = [];
   const winning: string[] = [];
   for (const s of eligible) {
+    if (s.game.macro) {
+      if (!s.game.macro.firstDataAvailable) continue;
+      denominator++;
+      gameIds.push(s.game.id);
+      if (macroTeam(s.game, teamId)?.firstObjectives.includes("slayDragon")) {
+        hits++;
+        winning.push(s.game.id);
+      }
+      continue;
+    }
+    denominator++;
     gameIds.push(s.game.id);
     const first = s.game.events.filter((e) => e.type === "dragon").sort((a, b) => a.timestampSec - b.timestampSec)[0];
     if (first && first.teamId === teamId) {
@@ -44,51 +65,72 @@ export function firstDragonRate(games: Game[], teamId: string): { stat: MetricSt
       winning.push(s.game.id);
     }
   }
-  return { stat: rateStat({ definition: "first_dragon_rate (eligible games)", numerator: hits, denominator: eligible.length }), gameIds, winningGameIds: winning };
+  return { stat: rateStat({ definition: "first_dragon_rate (eligible games)", numerator: hits, denominator }), gameIds, winningGameIds: winning };
 }
 
 /** Rate of games where the team secured the Rift Herald (when a herald event exists). */
-export function heraldControlRate(games: Game[], teamId: string): { stat: MetricStat; gameIds: string[] } {
-  const eligible = eligibleObjectiveGames(games, teamId).filter((s) =>
-    s.game.events.some((e) => e.type === "herald"),
-  );
-  let hits = 0;
-  const gameIds: string[] = [];
-  for (const s of eligible) {
-    gameIds.push(s.game.id);
-    if (s.game.events.some((e) => e.type === "herald" && e.teamId === teamId)) hits++;
-  }
-  return { stat: rateStat({ definition: "herald_secured_rate (games with a herald event)", numerator: hits, denominator: eligible.length }), gameIds };
-}
-
-/** Rate of games where the team secured at least one Baron. */
-export function baronControlRate(games: Game[], teamId: string): { stat: MetricStat; gameIds: string[] } {
-  const eligible = eligibleObjectiveGames(games, teamId).filter((s) => s.game.events.some((e) => e.type === "baron"));
-  let hits = 0;
-  const gameIds: string[] = [];
-  for (const s of eligible) {
-    gameIds.push(s.game.id);
-    if (s.game.events.some((e) => e.type === "baron" && e.teamId === teamId)) hits++;
-  }
-  return { stat: rateStat({ definition: "baron_secured_rate (games with a baron event)", numerator: hits, denominator: eligible.length }), gameIds };
-}
-
-/** Rate of games where the team took the first turret. */
-export function firstTurretRate(games: Game[], teamId: string): { stat: MetricStat; gameIds: string[] } {
+export function heraldControlRate(games: MacroGame[], teamId: string): { stat: MetricStat; gameIds: string[] } {
   const eligible = eligibleObjectiveGames(games, teamId);
   let hits = 0;
   const gameIds: string[] = [];
   for (const s of eligible) {
+    if (s.game.macro) {
+      if (!s.game.macro.teams.some((team) => team.objectives.includes("slayRiftHerald"))) continue;
+      gameIds.push(s.game.id);
+      if (macroTeam(s.game, teamId)?.objectives.includes("slayRiftHerald")) hits++;
+      continue;
+    }
+    if (!s.game.events.some((e) => e.type === "herald")) continue;
+    gameIds.push(s.game.id);
+    if (s.game.events.some((e) => e.type === "herald" && e.teamId === teamId)) hits++;
+  }
+  return { stat: rateStat({ definition: "herald_secured_rate (games with a herald event)", numerator: hits, denominator: gameIds.length }), gameIds };
+}
+
+/** Rate of games where the team secured at least one Baron. */
+export function baronControlRate(games: MacroGame[], teamId: string): { stat: MetricStat; gameIds: string[] } {
+  const eligible = eligibleObjectiveGames(games, teamId);
+  let hits = 0;
+  const gameIds: string[] = [];
+  for (const s of eligible) {
+    if (s.game.macro) {
+      if (!s.game.macro.teams.some((team) => team.objectives.includes("slayBaron"))) continue;
+      gameIds.push(s.game.id);
+      if (macroTeam(s.game, teamId)?.objectives.includes("slayBaron")) hits++;
+      continue;
+    }
+    if (!s.game.events.some((e) => e.type === "baron")) continue;
+    gameIds.push(s.game.id);
+    if (s.game.events.some((e) => e.type === "baron" && e.teamId === teamId)) hits++;
+  }
+  return { stat: rateStat({ definition: "baron_secured_rate (games with a baron event)", numerator: hits, denominator: gameIds.length }), gameIds };
+}
+
+/** Rate of games where the team took the first turret. */
+export function firstTurretRate(games: MacroGame[], teamId: string): { stat: MetricStat; gameIds: string[] } {
+  const eligible = eligibleObjectiveGames(games, teamId);
+  let hits = 0;
+  let denominator = 0;
+  const gameIds: string[] = [];
+  for (const s of eligible) {
+    if (s.game.macro) {
+      if (!s.game.macro.firstDataAvailable) continue;
+      denominator++;
+      gameIds.push(s.game.id);
+      if (macroTeam(s.game, teamId)?.firstObjectives.includes("destroyTower")) hits++;
+      continue;
+    }
+    denominator++;
     gameIds.push(s.game.id);
     const first = s.game.events.filter((e) => e.type === "turret").sort((a, b) => a.timestampSec - b.timestampSec)[0];
     if (first && first.teamId === teamId) hits++;
   }
-  return { stat: rateStat({ definition: "first_turret_rate (eligible games)", numerator: hits, denominator: eligible.length }), gameIds };
+  return { stat: rateStat({ definition: "first_turret_rate (eligible games)", numerator: hits, denominator }), gameIds };
 }
 
 /** Kills before the configured boundary (default 15:00) per game, team vs opponent. */
-export function earlyKillPattern(games: Game[], teamId: string, boundarySec = 900): { stat: MetricStat; opponentStat: MetricStat; gameIds: string[] } {
-  const eligible = eligibleObjectiveGames(games, teamId);
+export function earlyKillPattern(games: MacroGame[], teamId: string, boundarySec = 900): { stat: MetricStat; opponentStat: MetricStat; gameIds: string[] } {
+  const eligible = eligibleObjectiveGames(games, teamId).filter((s) => !s.game.macro);
   let ours = 0;
   let theirs = 0;
   const gameIds: string[] = [];
@@ -106,8 +148,8 @@ export function earlyKillPattern(games: Game[], teamId: string, boundarySec = 90
 }
 
 /** Average game duration in seconds; null when no completed games carry duration. */
-export function averageDuration(games: Game[]): { stat: MetricStat; gameIds: string[] } {
-  const withDuration = games.filter((g) => g.durationSec > 0);
+export function averageDuration(games: MacroGame[]): { stat: MetricStat; gameIds: string[] } {
+  const withDuration = games.filter((g): g is MacroGame & { durationSec: number } => g.durationSec !== null && g.durationSec > 0);
   const total = withDuration.reduce((s, g) => s + g.durationSec, 0);
   return {
     stat: rateStat({
@@ -138,8 +180,8 @@ export interface IntervalBucket {
   gamesContributing: number;
 }
 
-export function intervalBreakdown(games: Game[], teamId: string, intervals = DEFAULT_INTERVALS): IntervalBucket[] {
-  const eligible = eligibleObjectiveGames(games, teamId);
+export function intervalBreakdown(games: MacroGame[], teamId: string, intervals = DEFAULT_INTERVALS): IntervalBucket[] {
+  const eligible = eligibleObjectiveGames(games, teamId).filter((s) => !s.game.macro);
   return intervals.map((iv) => {
     const b: IntervalBucket = { label: iv.label, dragons: 0, heralds: 0, barons: 0, turrets: 0, kills: 0, gamesContributing: 0 };
     for (const s of eligible) {

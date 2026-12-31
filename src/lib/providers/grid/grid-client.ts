@@ -151,9 +151,18 @@ export async function gridRequest<T>(opts: GridRequestOptions, config: GridClien
       }
       if (!res.ok) throw new GridError("UNAVAILABLE", `GRID responded ${res.status}.`, { retryable: res.status >= 500 });
 
-      const json = (await res.json()) as { data?: T; errors?: { message: string }[] };
+      const json = (await res.json()) as { data?: T; errors?: { message: string; extensions?: { code?: string } }[] };
       clearTimeout(timer);
-      if (json.errors?.length) throw new GridError("INVALID_QUERY", "GRID rejected the GraphQL selection; check the account schema and entitlement.");
+      if (json.errors?.length) {
+        const messages = json.errors.map((e) => e.message).join(" ");
+        if (/rate limit|too many requests|throttl|exceeded/i.test(messages)) {
+          throw new GridError("RATE_LIMITED", "GRID rate limit reached; retry shortly.", { retryable: true, retryAfterSec: 15 });
+        }
+        if (/only available from version/i.test(messages)) {
+          throw new GridError("INVALID_SCHEMA", "GRID rejected a field newer than this series' data-model version.", { retryable: false });
+        }
+        throw new GridError("INVALID_QUERY", "GRID rejected the GraphQL selection; check the account schema and entitlement.");
+      }
       if (json.data === undefined) throw new GridError("INVALID_SCHEMA", "GRID response did not contain a data object.");
       recordSuccess();
       return json.data;

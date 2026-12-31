@@ -71,8 +71,9 @@ export function datasetTournaments(dataset = analyticsDataset()): DatasetTournam
   }])).values()];
 }
 
-type DraftGame = Omit<Game, "draft" | "durationSec"> & {
+export type DraftGame = Omit<Game, "draft" | "durationSec"> & {
   durationSec: number | null;
+  macro?: Game["macro"];
   draft: Omit<Game["draft"], "picks"> & {
     picks: (Omit<Game["draft"]["picks"][number], "role"> & { role: Role | null })[];
   };
@@ -90,10 +91,14 @@ function draftGames(dataset: SelectedDataset): DraftGame[] {
       patch: s.patch ?? "unknown", startedAt: s.startedAt, durationSec: g.durationSec,
       blueTeamId: `grid:${g.blueTeamId}`, redTeamId: `grid:${g.redTeamId}`,
       winnerTeamId: `grid:${g.winnerTeamId}`, blueWin: g.winnerTeamId === g.blueTeamId,
+      macro: g.macro ? {
+        firstDataAvailable: g.macro.firstDataAvailable,
+        teams: g.macro.teams.map((team) => ({ ...team, teamId: `grid:${team.teamId}` })),
+      } : null,
       draft: { firstPickSide: g.picks[0].side,
         picks: covered ? g.picks.map((p) => ({ championId: mapped(p)!, teamId: `grid:${p.teamId}`, playerId: p.playerId ? `grid:${p.playerId}` : null, role: p.role, side: p.side, order: p.order })) : [],
         bans: covered ? g.bans.map((p) => ({ championId: mapped(p)!, teamId: `grid:${p.teamId}`, side: p.side, order: p.order })) : [],
-      }, events: [], coverage: { draft: covered, objectives: false, players: g.picks.every((p) => p.playerId !== null && p.role !== null), macroIntervals: false },
+      }, events: [], coverage: { draft: covered, objectives: Boolean(g.macro?.teams.some((team) => team.objectives.length > 0)), players: g.picks.every((p) => p.playerId !== null && p.role !== null), macroIntervals: false },
       sourceProvider: "grid", sourceDatasetId: s.datasetId,
     };
   }));
@@ -460,8 +465,9 @@ export class ScoutingContext {
 
   // ----- macro wrappers -----
   macro() {
-    const games = this.eligibleGames;
+    const games = this.draftGames;
     const withDuration = this.draftGames.filter((g): g is DraftGame & { durationSec: number } => g.durationSec !== null && g.durationSec > 0);
+    const objectiveCoverage = games.filter((g) => g.coverage.objectives).length;
     return {
       firstDragon: firstDragonRate(games, this.teamId),
       herald: heraldControlRate(games, this.teamId),
@@ -473,8 +479,8 @@ export class ScoutingContext {
         gameIds: withDuration.map((g) => g.id),
       },
       intervals: intervalBreakdown(games, this.teamId),
-      objectiveCoverage: games.filter((g) => g.coverage.objectives).length,
-      excludedGames: this.draftGames.length - games.filter((g) => g.coverage.objectives).length,
+      objectiveCoverage,
+      excludedGames: this.draftGames.length - objectiveCoverage,
     };
   }
 

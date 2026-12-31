@@ -123,6 +123,27 @@ export interface HistoricalDraft {
   bans: DraftBanRecord[];
 }
 
+export interface GameTeamMacroSummary {
+  /** Provider team id (already prefixed when mapped into the selected dataset). */
+  teamId: string;
+  kills: number | null;
+  money: number | null;
+  netWorth: number | null;
+  firstKill: boolean | null;
+  structuresDestroyed: number | null;
+  /** Objective type codes observed for the team in the final game state. */
+  objectives: string[];
+  /** Objective type codes marked completedFirst by the provider. */
+  firstObjectives: string[];
+  objectiveCounts: Record<string, number>;
+}
+
+export interface GameMacroSummary {
+  /** True when the provider projection included completedFirst / first-turret ordering flags. */
+  firstDataAvailable: boolean;
+  teams: GameTeamMacroSummary[];
+}
+
 export interface CoverageFlags {
   /** Objective event timeline coverage. */
   objectives: boolean;
@@ -148,6 +169,8 @@ export interface Game {
   blueWin: boolean;
   draft: HistoricalDraft;
   events: GameEvent[];
+  /** Aggregate provider objective summary when event timestamps are unavailable. */
+  macro?: GameMacroSummary | null;
   coverage: CoverageFlags;
   /** Provenance: fixture dataset id or provider series id. */
   sourceProvider: "fixture" | "grid";
