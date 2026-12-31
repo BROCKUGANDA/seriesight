@@ -74,7 +74,9 @@ export function MacroAtlas() {
 
   useEffect(() => {
     apiFetch<TeamRow[]>("/api/teams").then((ts) => {
-      setTeams(ts.filter((t) => t.id !== "SGT"));
+      const options = ts.filter((t) => t.id !== "SGT");
+      setTeams(options);
+      setTeamId((current) => options.some((team) => team.id === current) ? current : (options[0]?.id ?? ""));
     }).catch(() => setTeams([]));
     apiFetch<TournamentRow[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
     apiFetch<{ patch: string }[]>("/api/series").then((rows) => {
@@ -83,6 +85,10 @@ export function MacroAtlas() {
   }, []);
 
   const load = useCallback(() => {
+    if (!teamId) {
+      setLoading(false);
+      return;
+    }
     const params = new URLSearchParams();
     if (filters.tournamentId) params.set("tournamentId", filters.tournamentId);
     if (filters.patch) params.set("patch", filters.patch);

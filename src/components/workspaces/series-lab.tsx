@@ -88,7 +88,11 @@ export function SeriesLab() {
   const [viewTab, setViewTab] = useState<"board" | "tree">("board");
 
   useEffect(() => {
-    apiFetch<TeamRow[]>("/api/teams").then(setTeams).catch(() => setTeams([]));
+    apiFetch<TeamRow[]>("/api/teams").then((rows) => {
+      setTeams(rows);
+      const opponents = rows.filter((team) => !team.isOurTeam);
+      setCfgOpponent((current) => opponents.some((team) => team.id === current) ? current : (opponents[0]?.id ?? rows[0]?.id ?? ""));
+    }).catch(() => setTeams([]));
     apiFetch<{ id: string; title: string }[]>("/api/tournaments").then(setTournaments).catch(() => setTournaments([]));
     apiFetch<{ patch: string }[]>("/api/series").then((rows) => setPatches([...new Set(rows.map((s) => s.patch).filter((p) => p && p !== "unknown"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })))).catch(() => setPatches([]));
   }, []);
