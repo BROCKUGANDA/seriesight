@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/toaster";
 import { AuthBootstrap } from "@/components/auth/auth-bootstrap";
+import { ThemeProvider, themeBootScript } from "@/components/providers/theme-provider";
 import {
   SITE_URL,
   FAQS,
@@ -164,14 +165,17 @@ function JsonLd() {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`dark ${jetbrainsMono.variable}`} suppressHydrationWarning>
+    <html lang="en" data-theme="dark" className={`dark ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
         <JsonLd />
       </head>
       <body className="antialiased">
-        <AuthBootstrap />
-        {children}
-        <Toaster />
+        <ThemeProvider>
+          <AuthBootstrap />
+          {children}
+          <Toaster />
+        </ThemeProvider>
       </body>
     </html>
   );

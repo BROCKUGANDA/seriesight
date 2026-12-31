@@ -11,6 +11,7 @@ import { apiFetch } from "@/lib/api-client";
 import { ALL_ROLES } from "@/domain/types";
 import { ROLE_GLYPHS } from "@/components/icons/seriesight-icons";
 import { useWorkspaceStore } from "@/store/workspace";
+import { useTheme } from "@/components/providers/theme-provider";
 import { Switch } from "@/components/ui/switch";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useCallback, useEffect, useState } from "react";
@@ -38,6 +39,7 @@ interface WorkspaceSummary {
 export function Settings() {
   const user = useAuthStore((s) => s.user);
   const switchWorkspace = useAuthStore((s) => s.switchWorkspace);
+  const { theme, setTheme } = useTheme();
   const hapticsEnabled = useWorkspaceStore((s) => s.hapticsEnabled);
   const setHapticsEnabled = useWorkspaceStore((s) => s.setHapticsEnabled);
   const pushToast = useWorkspaceStore((s) => s.pushToast);
@@ -221,6 +223,25 @@ export function Settings() {
         <p className="mt-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
           The draft engine rejects completion while any pick lacks a role assignment. Never infer a player&apos;s role solely from a static champion-role mapping — the scouting workspace uses observed-role data where available.
         </p>
+      </Panel>
+
+      <Panel title="Appearance" subtitle="Dark is the default arena theme; light mode restores the warm-paper workspace">
+        <label className="flex items-center justify-between gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-2)]/60 px-4 py-3">
+          <span>
+            <span className="block text-sm text-[var(--text-primary)]">Light mode</span>
+            <span className="block text-[11px] text-[var(--text-muted)]">
+              {theme === "light" ? "Light mode active — saved in this browser." : "Dark mode active — New Year Arena palette. Switch to use warm-paper light mode."}
+            </span>
+          </span>
+          <Switch
+            checked={theme === "light"}
+            onCheckedChange={(checked) => {
+              setTheme(checked ? "light" : "dark");
+              pushToast(checked ? "Light mode enabled." : "Dark mode enabled.");
+            }}
+            aria-label="Enable light mode"
+          />
+        </label>
       </Panel>
 
       <Panel title="Feedback preferences">

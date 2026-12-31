@@ -106,6 +106,86 @@
   --radius: 12px;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  /* Restored light mode: warm paper surfaces, cobalt ink and New Year accents. */
+  --bg-void: #f1efe8;
+  --bg-primary: #faf8f2;
+  --bg-secondary: #ffffff;
+  --surface-1: #ffffff;
+  --surface-2: #f1f4fb;
+  --surface-3: #e4ebf8;
+  --surface-overlay: #ffffff;
+  --border-subtle: #d8e0ee;
+  --border-default: #bcc9de;
+  --border-active: #2457d6;
+  --text-primary: #0a1730;
+  --text-secondary: #2f4260;
+  --text-tertiary: #516481;
+  --text-muted: #65758f;
+  --text-disabled: #98a6bb;
+  --accent-cyan: #007996;
+  --accent-indigo: #2457d6;
+  --accent-violet: #6235c9;
+  --accent-amber: #8a5d00;
+  --accent-green: #087a5b;
+  --accent-coral: #c2325a;
+  --accent-white: #0a1730;
+  --accent-gold: #8a5a00;
+  --accent-magenta: #b02a86;
+  --body-glow-1: rgba(0, 126, 180, 0.14);
+  --body-glow-2: rgba(36, 87, 214, 0.12);
+  --body-glow-3: rgba(98, 53, 201, 0.10);
+  --selection-bg: rgba(36, 87, 214, 0.18);
+  --signal-grad-1: #007e9e;
+  --signal-grad-2: #2457d6;
+  --signal-grad-3: #6235c9;
+  --critical-grad-1: #c2325a;
+  --critical-grad-2: #a66a00;
+  --signal-text-1: #007996;
+  --signal-text-2: #2457d6;
+  --signal-text-3: #6235c9;
+  --ny-grad-1: #9a6200;
+  --ny-grad-2: #b02a86;
+  --ny-grad-3: #6235c9;
+}
+
+:root[data-theme="light"] .signal-gradient,
+:root[data-theme="light"] .series-gradient {
+  color: #ffffff;
+}
+:root[data-theme="light"] .signal-gradient .text-\[var\(--bg-void\)\],
+:root[data-theme="light"] .signal-gradient * {
+  color: #ffffff;
+}
+:root[data-theme="light"] .game-panel {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(244, 247, 253, 0.98));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 18px 50px rgba(24, 48, 96, 0.10);
+}
+:root[data-theme="light"] .game-card {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.98), rgba(244, 247, 253, 0.98));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 14px 36px rgba(24, 48, 96, 0.08);
+}
+:root[data-theme="light"] .game-card:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(36, 87, 214, 0.14), 0 22px 54px rgba(24, 48, 96, 0.12);
+}
+:root[data-theme="light"] .game-input {
+  background: rgba(255, 255, 255, 0.92);
+}
+:root[data-theme="light"] .game-input:focus {
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(36, 87, 214, 0.16);
+}
+:root[data-theme="light"] .shell-glass {
+  background: rgba(250, 248, 242, 0.88);
+}
+:root[data-theme="light"] .ny-2026 {
+  -webkit-text-stroke-color: rgba(36, 87, 214, 0.14);
+}
+:root[data-theme="light"] .signal-sweep::after {
+  background: linear-gradient(90deg, transparent, rgba(0, 121, 150, 0.5), rgba(98, 53, 201, 0.38), transparent);
+}
+
 body {
   background:
     radial-gradient(ellipse 74% 54% at 50% -8%, var(--body-glow-1), transparent 64%),

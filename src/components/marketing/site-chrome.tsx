@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import Link from "next/link";
 import { SeriesightWordmark } from "@/components/brand/logo";
+import { ThemeToggle } from "@/components/providers/theme-toggle";
 import { useAppRoute } from "@/hooks/use-app-route";
 import { useAuthStore } from "@/store/auth";
 import { CONTACT_EMAIL } from "@/lib/commercial";
@@ -85,6 +86,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
+          <ThemeToggle compact />
           <Link
             href={signedIn ? "/dashboard" : "/signin"}
             className="signal-gradient inline-flex min-h-[40px] items-center justify-center rounded-lg px-4 text-[13px] leading-none font-semibold text-[var(--bg-void)] transition-opacity hover:opacity-90"

@@ -42,6 +42,7 @@ import {
 } from "@/components/icons/seriesight-icons";
 import { subscribeToMediaQuery } from "@/lib/media-query";
 import { DataSourceNotice } from "@/components/common/data-source-notice";
+import { ThemeToggle } from "@/components/providers/theme-toggle";
 import { GlobalEvidenceDrawer } from "@/components/common/evidence-drawer";
 import { NetworkStatus, AccessDeniedNotice } from "@/components/shell/network-status";
 import {
@@ -374,6 +375,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             Search
             <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
           </button>
+
+          <ThemeToggle compact />
 
           {/* Notification centre */}
           <div className="relative">
