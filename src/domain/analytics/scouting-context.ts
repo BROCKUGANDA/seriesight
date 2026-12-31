@@ -51,9 +51,21 @@ export function analyticsDataset(): SelectedDataset {
 
 export function datasetTeams(dataset = analyticsDataset()) {
   if (dataset.provider === "fixture") return TEAMS;
-  return [...new Map(dataset.historicalSeries.flatMap((s) => s.teams).map((t) => [t.id, {
-    id: `grid:${t.id}`, name: t.name, shortName: t.name, region: "unknown", roster: [],
-  }])).values()];
+  const stats = new Map<string, { id: string; name: string; shortName: string; region: string; roster: []; games: number; latest: string }>();
+  for (const series of dataset.historicalSeries) {
+    for (const team of series.teams) {
+      const entry = stats.get(team.id) ?? {
+        id: `grid:${team.id}`, name: team.name, shortName: team.name, region: "unknown", roster: [] as [],
+        games: 0, latest: "",
+      };
+      entry.games += series.games.length;
+      if (series.startedAt > entry.latest) entry.latest = series.startedAt;
+      stats.set(team.id, entry);
+    }
+  }
+  return [...stats.values()]
+    .sort((a, b) => b.games - a.games || b.latest.localeCompare(a.latest) || a.name.localeCompare(b.name))
+    .map(({ id, name, shortName, region, roster }) => ({ id, name, shortName, region, roster }));
 }
 
 type DatasetTournament = Omit<Tournament, "tier" | "startDate" | "endDate" | "draftPolicy"> & {
