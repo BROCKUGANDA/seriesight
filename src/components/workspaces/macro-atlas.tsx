@@ -17,7 +17,7 @@ interface MacroModule {
   description: string;
   status: "available" | "unavailable";
   unavailableReason?: string;
-  stat: { definition: string; numerator: number; denominator: number; value: number | null; confidence: { lower: number; upper: number } | null; strength: "low" | "moderate" | "high" } | null;
+  stat: { definition: string; numerator: number; denominator: number; value: number | null; unit?: string; confidence: { lower: number; upper: number } | null; strength: "low" | "moderate" | "high" } | null;
   supportingStat?: { numerator: number; denominator: number; value: number | null; definition: string } | null;
   supportingLabel?: string;
   gameIds: string[];
@@ -276,7 +276,13 @@ export function MacroAtlas() {
                 {m.status === "available" && m.stat ? (
                   <div className="mt-3">
                     <div className="flex items-end justify-between">
-                      <span className="tnum text-3xl font-semibold text-[var(--accent-cyan)]">{formatPct(m.stat.value)}</span>
+                      <span className="tnum text-3xl font-semibold text-[var(--accent-cyan)]">
+                        {m.stat.unit === "seconds"
+                          ? `${Math.round(m.stat.value ?? 0)}s`
+                          : m.stat.unit === "count"
+                            ? String(m.stat.value ?? 0)
+                            : formatPct(m.stat.value)}
+                      </span>
                       <span className="tnum text-[11px] text-[var(--text-muted)]">{m.stat.numerator}/{m.stat.denominator}</span>
                     </div>
                     {m.stat.confidence && (
